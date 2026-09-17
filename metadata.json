@@ -1,0 +1,6 @@
+{
+  "name": "99 Hectares",
+  "description": "Premium Real Estate Platform for residences, luxury villas, commercial spaces, and high-growth land across India.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
