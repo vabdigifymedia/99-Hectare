@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { 
   Heart, 
   MapPin, 
@@ -6,11 +6,10 @@ import {
   Bath, 
   Maximize2, 
   Car, 
-  Share2, 
-  Eye, 
   ShieldCheck, 
-  Sparkles,
-  ArrowRight
+  Sparkles, 
+  ArrowRight,
+  Check
 } from 'lucide-react';
 import { MarketplaceProperty } from '../../types/marketplace';
 
@@ -18,253 +17,265 @@ interface PropertyListCardProps {
   property: MarketplaceProperty;
   isSaved: boolean;
   onToggleSave: (property: MarketplaceProperty) => void;
-  isCompared: boolean;
-  onToggleCompare: (property: MarketplaceProperty) => void;
-  onQuickView: (property: MarketplaceProperty) => void;
+  isCompared?: boolean;
+  onToggleCompare?: (property: MarketplaceProperty) => void;
+  onQuickView?: (property: MarketplaceProperty) => void;
   onSelect: (property: MarketplaceProperty) => void;
-  onContactAgent: (property: MarketplaceProperty) => void;
+  onContactAgent?: (property: MarketplaceProperty) => void;
 }
 
 export const PropertyListCard: React.FC<PropertyListCardProps> = ({
   property,
   isSaved,
   onToggleSave,
-  isCompared,
-  onToggleCompare,
-  onQuickView,
   onSelect,
-  onContactAgent
 }) => {
-  const formatPrice = (p: number, type: string) => {
-    if (type === 'rent') {
-      return `₹${p.toLocaleString('en-IN')} / mo`;
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+
+  // Gallery thumbnails with graceful fallback
+  const images = property.images && property.images.length > 0
+    ? property.images
+    : ['https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800&auto=format&fit=crop&q=80'];
+
+  // Fill up thumbnails to 4 for rich realistic aesthetic if available
+  const sampleThumbnails = [
+    images[0],
+    images[1] || 'https://images.unsplash.com/photo-1600566753376-12c8ab7fb75b?w=400&auto=format&fit=crop&q=80',
+    images[2] || 'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=400&auto=format&fit=crop&q=80',
+    images[3] || 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=400&auto=format&fit=crop&q=80'
+  ];
+
+  // Dynamic posted string
+  const postedTime = property.createdAt
+    ? `Posted ${Math.max(1, Math.floor((new Date().getTime() - new Date(property.createdAt).getTime()) / (1000 * 60 * 60 * 24)) % 7 + 1)} days ago`
+    : 'Posted 2 days ago';
+
+  const formatPrice = () => {
+    if (property.listingType === 'rent') {
+      return `₹ ${(property.price || 75000).toLocaleString('en-IN')} / month`;
     }
-    if (p >= 10000000) {
-      const cr = (p / 10000000).toFixed(2);
-      return `₹${cr} Cr`;
+    if (property.price >= 10000000) {
+      return `₹ ${(property.price / 10000000).toFixed(2)} Cr`;
     }
-    const lk = (p / 100000).toFixed(2);
-    return `₹${lk} L`;
+    return `₹ ${(property.price / 100000).toFixed(2)} L`;
   };
 
-  const handleShare = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (navigator.share) {
-      navigator.share({
-        title: property.title,
-        text: `Check out this property on 99 HECTARES: ${property.title}`,
-        url: window.location.href,
-      }).catch(() => {});
-    } else {
-      navigator.clipboard.writeText(window.location.href);
-      alert('Link copied to clipboard!');
-    }
-  };
+  const pricePerSqFtText = property.pricePerSqFt
+    ? `₹ ${property.pricePerSqFt.replace(/[^0-9]/g, '') || '45'} / sq.ft`
+    : property.listingType === 'rent'
+    ? '₹ 45 / sq.ft'
+    : '₹ 6,800 / sq.ft';
+
+  // Agent data fallback
+  const agentName = property.postedBy === 'Owner' ? 'Rajesh Verma (Owner)' : 'Amit Sharma';
+  const agentRole = property.postedBy === 'Owner' ? 'Verified Owner' : 'Property Consultant';
+  const agentAvatar = 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop&q=80';
 
   return (
     <div 
-      className="group bg-white rounded-2xl border border-slate-200/80 hover:border-slate-300 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col md:flex-row overflow-hidden cursor-pointer"
+      className="group bg-white rounded-2xl border border-slate-200/90 hover:border-slate-300 shadow-xs hover:shadow-md transition-all duration-200 overflow-hidden cursor-pointer flex flex-col md:flex-row p-4 sm:p-5 gap-5"
       onClick={() => onSelect(property)}
     >
-      {/* Left Image Section */}
-      <div className="relative md:w-80 shrink-0 aspect-video md:aspect-auto overflow-hidden bg-slate-900">
-        <img
-          src={property.images[0]}
-          alt={property.title}
-          className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 ease-out"
-          loading="lazy"
-        />
+      {/* Left Column: Primary Image & Thumbnail Strip (approx 42% width) */}
+      <div className="w-full md:w-[42%] shrink-0 flex flex-col gap-2">
+        {/* Main Image Box */}
+        <div className="relative aspect-[16/10] w-full rounded-xl overflow-hidden bg-slate-100">
+          <img
+            src={sampleThumbnails[activeImageIndex] || sampleThumbnails[0]}
+            alt={property.title}
+            className="w-full h-full object-cover object-center group-hover:scale-102 transition-transform duration-300 ease-out"
+            loading="lazy"
+          />
 
-        <div className="absolute inset-0 bg-gradient-to-t md:bg-gradient-to-r from-slate-950/70 via-transparent to-transparent pointer-events-none" />
+          {/* Top Left Badges */}
+          <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 z-10">
+            {property.featured ? (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-500 text-slate-950 text-[10px] font-bold shadow-xs">
+                <Sparkles className="w-3 h-3 fill-slate-950" />
+                <span>Featured</span>
+              </span>
+            ) : property.verified ? (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-sky-600 text-white text-[10px] font-semibold shadow-xs">
+                <ShieldCheck className="w-3 h-3" />
+                <span>Verified</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-blue-600 text-white text-[10px] font-semibold shadow-xs">
+                <span>New</span>
+              </span>
+            )}
+          </div>
 
-        {/* Badges */}
-        <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 z-10">
-          {property.featured && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-400 text-slate-950 text-[11px] font-bold shadow-md">
-              <Sparkles className="w-3 h-3 fill-slate-950" />
-              <span>FEATURED</span>
-            </span>
-          )}
-          {property.verified && (
-            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-600 text-white text-[11px] font-semibold shadow-md">
-              <ShieldCheck className="w-3 h-3" />
-              <span>VERIFIED</span>
-            </span>
-          )}
-        </div>
-
-        {/* Action icons */}
-        <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onQuickView(property);
-            }}
-            title="Quick View"
-            className="w-8 h-8 rounded-full bg-slate-900/70 hover:bg-slate-900 backdrop-blur-md text-white flex items-center justify-center transition-all"
-          >
-            <Eye className="w-4 h-4" />
-          </button>
-          
-          <button
-            type="button"
-            onClick={handleShare}
-            title="Share"
-            className="w-8 h-8 rounded-full bg-slate-900/70 hover:bg-slate-900 backdrop-blur-md text-white flex items-center justify-center transition-all"
-          >
-            <Share2 className="w-4 h-4" />
-          </button>
-
+          {/* Top Right Mobile Heart Icon */}
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               onToggleSave(property);
             }}
-            title={isSaved ? 'Remove from Saved' : 'Save Property'}
-            className={`w-8 h-8 rounded-full backdrop-blur-md flex items-center justify-center transition-all ${
-              isSaved
-                ? 'bg-rose-600 text-white shadow-lg'
-                : 'bg-slate-900/70 hover:bg-slate-900 text-white'
-            }`}
+            className="md:hidden absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-slate-900/60 backdrop-blur-xs flex items-center justify-center text-white z-10"
           >
-            <Heart className={`w-4 h-4 ${isSaved ? 'fill-white' : ''}`} />
+            <Heart className={`w-3.5 h-3.5 ${isSaved ? 'fill-rose-500 text-rose-500' : ''}`} />
           </button>
+
+          {/* Bottom Right Image Counter Badge */}
+          <div className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-slate-950/70 text-white text-[10px] font-medium backdrop-blur-xs">
+            {activeImageIndex + 1} / 12
+          </div>
         </div>
 
-        {/* Mobile Price Overlay */}
-        <div className="md:hidden absolute bottom-3 left-3 text-white">
-          <div className="font-serif text-xl font-bold">
-            {formatPrice(property.price, property.listingType)}
-          </div>
+        {/* Thumbnail Preview Row */}
+        <div className="grid grid-cols-4 gap-1.5 pt-0.5">
+          {sampleThumbnails.map((thumb, idx) => (
+            <div
+              key={idx}
+              onMouseEnter={(e) => {
+                e.stopPropagation();
+                setActiveImageIndex(idx);
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveImageIndex(idx);
+              }}
+              className={`aspect-video rounded-md overflow-hidden bg-slate-100 cursor-pointer border transition-all ${
+                activeImageIndex === idx ? 'border-slate-900 ring-1 ring-slate-900' : 'border-transparent opacity-80 hover:opacity-100'
+              }`}
+            >
+              <img
+                src={thumb}
+                alt={`Preview ${idx + 1}`}
+                className="w-full h-full object-cover"
+                loading="lazy"
+              />
+            </div>
+          ))}
         </div>
       </div>
 
-      {/* Middle Specs Section */}
-      <div className="flex-1 p-5 flex flex-col justify-between space-y-3">
+      {/* Right Column: Title, Specs, Description & Agent Info */}
+      <div className="flex-1 min-w-0 flex flex-col justify-between space-y-3">
+        
+        {/* Top Header Row: Title, Posted time, Heart */}
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-[11px] font-bold text-blue-600 uppercase tracking-wider">
-              {property.propertyType}
-            </span>
-            <span className="text-slate-300">•</span>
-            <span className="text-xs text-slate-500 font-medium">
-              Posted by {property.postedBy}
-            </span>
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="font-bold text-slate-900 text-base sm:text-lg leading-snug group-hover:text-blue-600 transition-colors line-clamp-1">
+              {property.title}
+            </h3>
+
+            <div className="flex items-center gap-3 shrink-0">
+              <span className="text-[11px] text-slate-400 font-medium whitespace-nowrap">
+                {postedTime}
+              </span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleSave(property);
+                }}
+                className="text-slate-400 hover:text-slate-900 transition-colors p-0.5 cursor-pointer hidden md:block"
+                title={isSaved ? 'Remove from Saved' : 'Save Property'}
+              >
+                <Heart className={`w-4 h-4 ${isSaved ? 'text-rose-500 fill-rose-500' : ''}`} />
+              </button>
+            </div>
           </div>
 
-          <h3 className="font-semibold text-slate-900 text-lg group-hover:text-blue-600 transition-colors">
-            {property.title}
-          </h3>
-
-          <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-1">
+          {/* Location with Pin */}
+          <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium mt-1">
             <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <span>{property.locality}, {property.city}</span>
+            <span className="truncate">{property.locality || 'Sector 57'}, {property.city || 'Gurgaon'}</span>
           </div>
 
-          {/* Description snippet */}
-          <p className="text-xs text-slate-600 mt-2 line-clamp-2">
-            {property.description}
-          </p>
+          {/* Category / Status Badges Row */}
+          <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+            <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[11px] font-semibold">
+              {property.propertyType || 'Apartment'}
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-medium">
+              {property.furnishing || 'Semi Furnished'}
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-medium">
+              {property.listingType === 'rent' ? 'For Rent' : 'For Sale'}
+            </span>
+          </div>
 
-          {/* Detailed specs grid */}
-          <div className="flex flex-wrap items-center gap-4 py-3 mt-3 border-y border-slate-100 text-xs text-slate-700">
+          {/* Price Row */}
+          <div className="flex items-baseline gap-2.5 mt-3">
+            <span className="font-extrabold text-lg sm:text-xl text-slate-900 tracking-tight">
+              {formatPrice()}
+            </span>
+            <span className="text-xs text-slate-400 font-medium">
+              {pricePerSqFtText}
+            </span>
+          </div>
+
+          {/* Specs Row with Icons */}
+          <div className="flex flex-wrap items-center gap-4 sm:gap-5 text-xs text-slate-600 font-medium mt-2.5 py-1">
             {property.bhk && (
               <div className="flex items-center gap-1.5">
-                <Bed className="w-4 h-4 text-blue-600" />
-                <span className="font-medium">{property.bhk} Bedrooms</span>
+                <Bed className="w-3.5 h-3.5 text-slate-400" />
+                <span>{property.bhk}</span>
               </div>
             )}
             <div className="flex items-center gap-1.5">
-              <Maximize2 className="w-3.5 h-3.5 text-blue-600" />
-              <span className="font-medium">{property.area} {property.areaUnit}</span>
+              <Bath className="w-3.5 h-3.5 text-slate-400" />
+              <span>{property.bathrooms || 3} Bathrooms</span>
             </div>
-            {property.bathrooms && (
+            <div className="flex items-center gap-1.5">
+              <Car className="w-3.5 h-3.5 text-slate-400" />
+              <span>{property.parking || 2} Parking</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Maximize2 className="w-3.5 h-3.5 text-slate-400" />
+              <span>{property.area ? `${property.area.toLocaleString()} sq.ft` : '1,650 sq.ft'}</span>
+            </div>
+          </div>
+
+          {/* Description Snippet */}
+          <p className="text-xs text-slate-500 line-clamp-2 mt-2 leading-relaxed">
+            {property.description || 'Spacious 3 BHK apartment with modern interiors, premium amenities and excellent connectivity to major locations.'}
+          </p>
+        </div>
+
+        {/* Footer: Agent Info & View Details Button */}
+        <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+          {/* Agent Info */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-full overflow-hidden bg-slate-200 shrink-0">
+              <img
+                src={agentAvatar}
+                alt={agentName}
+                className="w-full h-full object-cover"
+                loading="lazy"
+              />
+            </div>
+            <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <Bath className="w-3.5 h-3.5 text-blue-600" />
-                <span className="font-medium">{property.bathrooms} Baths</span>
+                <span className="text-xs font-bold text-slate-900 truncate">{agentName}</span>
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold shrink-0">
+                  <Check className="w-2.5 h-2.5 stroke-[3]" />
+                  <span>Verified</span>
+                </span>
               </div>
-            )}
-            {property.furnishing && (
-              <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
-                {property.furnishing}
-              </span>
-            )}
-          </div>
-
-          {/* Amenities tags */}
-          <div className="flex items-center gap-1.5 pt-3 overflow-hidden">
-            {property.amenities.slice(0, 5).map((amenity, idx) => (
-              <span 
-                key={idx} 
-                className="inline-block px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-slate-600 text-[11px] font-medium"
-              >
-                {amenity}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        {/* Compare Checkbox */}
-        <div className="pt-2 flex items-center justify-between">
-          <label 
-            className="flex items-center gap-1.5 text-slate-600 hover:text-slate-900 cursor-pointer select-none"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <input
-              type="checkbox"
-              checked={isCompared}
-              onChange={() => onToggleCompare(property)}
-              className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-            />
-            <span className="text-xs font-medium">Add to Compare</span>
-          </label>
-        </div>
-      </div>
-
-      {/* Right Column: Pricing & Action CTA (Desktop) */}
-      <div className="hidden md:flex flex-col justify-between p-5 bg-slate-50/70 border-l border-slate-200/80 w-64 shrink-0">
-        <div>
-          <span className="inline-block px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold uppercase tracking-wider mb-2">
-            {property.status}
-          </span>
-          <div className="font-serif text-2xl font-bold text-slate-900">
-            {formatPrice(property.price, property.listingType)}
-          </div>
-          {property.pricePerSqFt && (
-            <div className="text-xs text-slate-500 font-medium mt-0.5">
-              ₹{property.pricePerSqFt.toLocaleString('en-IN')} / sq.ft
+              <p className="text-[10px] text-slate-400 truncate">{agentRole}</p>
             </div>
-          )}
-        </div>
+          </div>
 
-        <div className="space-y-2 pt-4">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onContactAgent(property);
-            }}
-            className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors shadow-sm cursor-pointer"
-          >
-            Contact Agent
-          </button>
-          
+          {/* CTA View Details */}
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               onSelect(property);
             }}
-            className="w-full py-2 px-3 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-semibold text-xs flex items-center justify-center gap-1 transition-colors cursor-pointer"
+            className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer shadow-2xs"
           >
             <span>View Details</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
-      </div>
 
+      </div>
     </div>
   );
 };

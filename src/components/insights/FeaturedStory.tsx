@@ -1,122 +1,179 @@
 import React from 'react';
-import { ArrowRight, Clock, Calendar, Sparkles, TrendingUp } from 'lucide-react';
+import { Calendar, Clock, ArrowRight } from 'lucide-react';
 import { InsightArticle } from '../../data/insights';
 
 interface FeaturedStoryProps {
-  article: InsightArticle;
-  onReadArticle: (article: InsightArticle) => void;
+  articles: InsightArticle[];
+  onSelectArticle: (article: InsightArticle) => void;
+  onViewAll?: () => void;
 }
 
 export const FeaturedStory: React.FC<FeaturedStoryProps> = ({
-  article,
-  onReadArticle
+  articles,
+  onSelectArticle,
+  onViewAll,
 }) => {
+  // Main featured article
+  const mainArticle = articles[0] || {
+    id: 'f-1',
+    slug: 'gurgaon-real-estate-market-what-to-expect-in-2025',
+    title: 'Gurgaon Real Estate Market: What to Expect in 2025',
+    category: 'Market Trends',
+    excerpt: "Explore the latest trends, price movements and investment opportunities in Gurgaon's dynamic real estate market.",
+    publishedAt: '12 Sep 2025',
+    readingTime: '6 min read',
+    image: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=1000&auto=format&fit=crop&q=85'
+  };
+
+  // 3 Secondary featured items
+  const secondaryArticles = [
+    articles[1] || {
+      id: 'f-2',
+      slug: 'how-to-choose-the-right-property-in-2025',
+      title: 'How to Choose the Right Property in 2025',
+      category: 'Buying Guide',
+      publishedAt: '10 Sep 2025',
+      readingTime: '5 min read',
+      image: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=600&auto=format&fit=crop&q=80'
+    },
+    articles[2] || {
+      id: 'f-3',
+      slug: 'is-real-estate-still-a-good-investment-in-india',
+      title: 'Is Real Estate Still a Good Investment in India?',
+      category: 'Investment',
+      publishedAt: '08 Sep 2025',
+      readingTime: '4 min read',
+      image: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=600&auto=format&fit=crop&q=80'
+    },
+    articles[3] || {
+      id: 'f-4',
+      slug: 'everything-you-need-to-know-about-buying-land',
+      title: 'Everything You Need to Know About Buying Land',
+      category: 'Land',
+      publishedAt: '05 Sep 2025',
+      readingTime: '6 min read',
+      image: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=600&auto=format&fit=crop&q=80'
+    },
+  ];
+
   return (
-    <section className="py-12 sm:py-16 bg-[#f8fafc] border-b border-slate-200" data-purpose="featured-story">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
-        <div className="flex items-center justify-between mb-8">
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">Editor's Spotlight</h2>
-          </div>
-          <span className="text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full">
-            Featured Intelligence
-          </span>
-        </div>
-
-        <div 
-          onClick={() => onReadArticle(article)}
-          className="group relative bg-white rounded-3xl border border-slate-200/80 shadow-sm hover:shadow-xl transition-all duration-300 overflow-hidden cursor-pointer grid grid-cols-1 lg:grid-cols-12"
+    <div className="w-full space-y-4">
+      
+      {/* Header Row */}
+      <div className="flex items-center justify-between">
+        <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+          Featured Article
+        </h2>
+        <button
+          type="button"
+          onClick={onViewAll}
+          className="text-xs font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1 transition-colors cursor-pointer"
         >
-          {/* Left Column: Large Image with Hover Zoom */}
-          <div className="lg:col-span-7 relative min-h-[320px] sm:min-h-[420px] lg:min-h-[480px] overflow-hidden bg-slate-900">
+          <span>View All</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* Grid: Main Left Large Card (~60%) + 3 Right Compact Cards (~40%) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        
+        {/* Main Left Large Card */}
+        <div
+          onClick={() => onSelectArticle(mainArticle as InsightArticle)}
+          className="lg:col-span-7 group bg-white rounded-2xl border border-slate-200/90 hover:border-slate-300 shadow-xs hover:shadow-md transition-all duration-200 overflow-hidden cursor-pointer flex flex-col"
+        >
+          <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-900">
             <img
-              src={article.image}
-              alt={article.title}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
+              src={mainArticle.image}
+              alt={mainArticle.title}
+              className="w-full h-full object-cover object-center group-hover:scale-102 transition-transform duration-500 ease-out"
+              loading="lazy"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-black/10" />
-
-            {/* Badges on image */}
-            <div className="absolute top-5 left-5 flex items-center gap-2">
-              <span className="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#0b132b] text-amber-400 border border-amber-400/40 shadow-lg flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>{article.category}</span>
-              </span>
-              {article.location && (
-                <span className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/90 backdrop-blur-md text-slate-800 shadow-md">
-                  {article.location}
-                </span>
-              )}
-            </div>
-
-            <div className="absolute bottom-5 left-5 right-5 text-white lg:hidden">
-              <span className="text-xs text-slate-300 flex items-center gap-2">
-                <Calendar className="w-3.5 h-3.5 text-amber-400" />
-                {article.publishedAt}
-                <span>•</span>
-                <Clock className="w-3.5 h-3.5 text-blue-400" />
-                {article.readingTime}
-              </span>
-            </div>
+            {/* Subtle Gradient for Contrast */}
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent md:hidden" />
           </div>
 
-          {/* Right Column: Editorial Text, Metadata, and Call to Action */}
-          <div className="lg:col-span-5 p-6 sm:p-10 lg:p-12 flex flex-col justify-between bg-white">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-bold text-amber-600 uppercase tracking-widest mb-3">
-                <TrendingUp className="w-3.5 h-3.5" />
-                <span>{article.category.toUpperCase()}</span>
-              </div>
+          <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between space-y-3">
+            <div className="space-y-2.5">
+              <span className="inline-block px-3 py-1 rounded-full bg-slate-900 text-white text-[11px] font-semibold tracking-wide">
+                {mainArticle.category}
+              </span>
 
-              <h3 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-bold text-slate-900 group-hover:text-blue-700 transition-colors leading-[1.25] mb-4">
-                {article.title}
+              <h3 className="font-serif text-xl sm:text-2xl font-bold text-slate-900 group-hover:text-blue-600 transition-colors leading-snug">
+                {mainArticle.title}
               </h3>
 
-              <p className="text-slate-600 text-sm sm:text-base leading-relaxed mb-6 font-normal">
-                {article.excerpt}
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed line-clamp-2">
+                {mainArticle.excerpt}
               </p>
+            </div>
 
-              {/* Author pill */}
-              <div className="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100 mb-6">
-                <img
-                  src={article.author.avatar}
-                  alt={article.author.name}
-                  className="w-11 h-11 rounded-full object-cover border-2 border-white shadow-sm"
-                />
-                <div>
-                  <div className="text-xs font-bold text-slate-900">{article.author.name}</div>
-                  <div className="text-[11px] text-slate-500 line-clamp-1">{article.author.role}</div>
+            <div className="pt-2 flex items-center gap-4 text-xs text-slate-400 font-medium">
+              <div className="flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5" />
+                <span>{mainArticle.publishedAt || '12 Sep 2025'}</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5" />
+                <span>{mainArticle.readingTime || '6 min read'}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right 3 Compact Cards */}
+        <div className="lg:col-span-5 flex flex-col justify-between gap-3.5">
+          {secondaryArticles.map((article) => {
+            const badgeBg = 
+              article.category === 'Buying Guide' ? 'bg-amber-100 text-amber-900' :
+              article.category === 'Investment' ? 'bg-blue-100 text-blue-900' :
+              article.category === 'Land' ? 'bg-emerald-100 text-emerald-900' :
+              'bg-slate-100 text-slate-800';
+
+            return (
+              <div
+                key={article.id || article.slug}
+                onClick={() => onSelectArticle(article as InsightArticle)}
+                className="group bg-white rounded-2xl border border-slate-200/90 hover:border-slate-300 shadow-xs hover:shadow-md transition-all duration-200 p-3 sm:p-4 flex gap-4 items-center cursor-pointer flex-1"
+              >
+                {/* Thumbnail */}
+                <div className="w-28 sm:w-32 aspect-[4/3] rounded-xl overflow-hidden bg-slate-100 shrink-0">
+                  <img
+                    src={article.image}
+                    alt={article.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ease-out"
+                    loading="lazy"
+                  />
+                </div>
+
+                {/* Details */}
+                <div className="flex-1 min-w-0 space-y-1.5">
+                  <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${badgeBg}`}>
+                    {article.category}
+                  </span>
+
+                  <h4 className="font-bold text-slate-900 text-xs sm:text-sm group-hover:text-blue-600 transition-colors line-clamp-2 leading-snug">
+                    {article.title}
+                  </h4>
+
+                  <div className="flex items-center gap-3 text-[11px] text-slate-400 font-medium pt-0.5">
+                    <div className="flex items-center gap-1">
+                      <Calendar className="w-3 h-3" />
+                      <span>{article.publishedAt || '10 Sep 2025'}</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      <span>{article.readingTime || '5 min read'}</span>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-
-            {/* Bottom Row */}
-            <div className="pt-6 border-t border-slate-100 flex items-center justify-between">
-              <div className="flex items-center gap-3 text-xs text-slate-500 font-medium">
-                <span className="flex items-center gap-1">
-                  <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                  {article.publishedAt}
-                </span>
-                <span>•</span>
-                <span className="flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5 text-slate-400" />
-                  {article.readingTime}
-                </span>
-              </div>
-
-              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-blue-600 group-hover:text-blue-800 group-hover:translate-x-1 transition-all">
-                <span>Read Article</span>
-                <ArrowRight className="w-4 h-4" />
-              </span>
-            </div>
-
-          </div>
-
+            );
+          })}
         </div>
 
       </div>
-    </section>
+
+    </div>
   );
 };

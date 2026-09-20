@@ -3,11 +3,12 @@ import {
   X, 
   RotateCcw, 
   ChevronDown, 
-  ChevronUp, 
-  Check, 
-  ShieldCheck, 
-  Sparkles,
-  Sliders
+  ChevronRight, 
+  SlidersHorizontal,
+  MapPin,
+  IndianRupee,
+  Home,
+  Check
 } from 'lucide-react';
 import { MarketplaceFilterState, MarketplaceRoute } from '../../types/marketplace';
 import { POPULAR_LOCATIONS } from '../../data/marketplaceData';
@@ -31,77 +32,84 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
   isMobileDrawer = false,
   onCloseMobileDrawer
 }) => {
-  const [showMoreFilters, setShowMoreFilters] = useState(false);
-  const [showAllAmenities, setShowAllAmenities] = useState(false);
+  const [furnishingExpanded, setFurnishingExpanded] = useState(false);
+  const [amenitiesExpanded, setAmenitiesExpanded] = useState(false);
+  const [moreFiltersExpanded, setMoreFiltersExpanded] = useState(false);
 
-  // BHK list
-  const bhkOptions = ['1 BHK', '2 BHK', '3 BHK', '4 BHK', '5+ BHK'];
-
-  // Property types adapted to route
-  const getPropertyTypeOptions = (): string[] => {
-    if (route === 'commercial') {
-      return ['Office', 'Shop', 'Showroom', 'Warehouse', 'Industrial', 'Commercial Land'];
-    }
-    if (route === 'land') {
-      return ['Plot', 'Residential Land', 'Agricultural Land', 'Commercial Land'];
-    }
-    return ['Apartment', 'Villa', 'Independent House', 'Builder Floor', 'Studio', 'Plot'];
+  // Sub-localities by city
+  const subLocalitiesMap: Record<string, string[]> = {
+    gurgaon: ['Sector 57', 'Sector 56', 'DLF Phase 1', 'DLF Phase 2', 'DLF Phase 4', 'Sushant Lok', 'Golf Course Road', 'Sector 63', 'Cyber City'],
+    mumbai: ['Bandra West', 'Pali Hill', 'Juhu', 'Worli', 'Andheri West', 'Powai', 'Lower Parel', 'South Mumbai'],
+    bangalore: ['Whitefield', 'Indiranagar', 'Koramangala', 'HSR Layout', 'Sarjapur Road', 'Hebbal', 'JP Nagar'],
+    noida: ['Sector 104', 'Sector 137', 'Sector 128', 'Sector 150', 'Sector 62', 'Expressway Corridor'],
+    hyderabad: ['Gachibowli', 'Hitec City', 'Jubilee Hills', 'Banjara Hills', 'Madhapur', 'Kondapur'],
+    pune: ['Wakad', 'Baner', 'Hinjewadi', 'Kalyani Nagar', 'Koregaon Park', 'Viman Nagar'],
   };
 
-  const propertyTypeOptions = getPropertyTypeOptions();
+  const currentCityKey = (filterState.location || 'gurgaon').toLowerCase();
+  const subLocalities = subLocalitiesMap[currentCityKey] || subLocalitiesMap['gurgaon'];
 
-  // Price range quick presets
-  const buyPricePresets = [
-    { label: 'Under ₹50 L', min: null, max: 5000000 },
-    { label: '₹50 L - ₹1 Cr', min: 5000000, max: 10000000 },
-    { label: '₹1 Cr - ₹2.5 Cr', min: 10000000, max: 25000000 },
-    { label: '₹2.5 Cr - ₹5 Cr', min: 25000000, max: 50000000 },
-    { label: '₹5 Cr+', min: 50000000, max: null },
+  // Dynamic Property Type options with reference mockup counts
+  const getPropertyTypesWithCounts = () => {
+    switch (route) {
+      case 'rent':
+        return [
+          { name: 'Apartment', count: 124 },
+          { name: 'Villa', count: 32 },
+          { name: 'Independent House', count: 18 },
+          { name: 'Builder Floor', count: 12 },
+          { name: 'PG / Co-living', count: 8 },
+        ];
+      case 'buy':
+        return [
+          { name: 'Apartment', count: 148 },
+          { name: 'Villa', count: 42 },
+          { name: 'Independent House', count: 28 },
+          { name: 'Builder Floor', count: 24 },
+          { name: 'Plot', count: 36 },
+        ];
+      case 'projects':
+        return [
+          { name: 'New Launch', count: 45 },
+          { name: 'Under Construction', count: 68 },
+          { name: 'Ready to Move', count: 32 },
+          { name: 'Luxury Villas', count: 18 },
+        ];
+      case 'commercial':
+        return [
+          { name: 'Office Space', count: 42 },
+          { name: 'Retail Shop', count: 28 },
+          { name: 'Showroom', count: 16 },
+          { name: 'Warehouse', count: 12 },
+          { name: 'Industrial Land', count: 8 },
+        ];
+      case 'land':
+        return [
+          { name: 'Residential Plot', count: 54 },
+          { name: 'Agricultural Land', count: 22 },
+          { name: 'Commercial Land', count: 15 },
+          { name: 'Farmhouse Plot', count: 10 },
+        ];
+      default:
+        return [
+          { name: 'Apartment', count: 124 },
+          { name: 'Villa', count: 32 },
+          { name: 'Independent House', count: 18 },
+          { name: 'Builder Floor', count: 12 },
+        ];
+    }
+  };
+
+  const propertyTypes = getPropertyTypesWithCounts();
+
+  // BHK Configuration options with reference mockup counts
+  const bhkOptions = [
+    { label: '1 BHK', value: '1 BHK', count: 24 },
+    { label: '2 BHK', value: '2 BHK', count: 56 },
+    { label: '3 BHK', value: '3 BHK', count: 74 },
+    { label: '4 BHK+', value: '4 BHK', count: 18 },
   ];
 
-  const rentPricePresets = [
-    { label: 'Under ₹25k', min: null, max: 25000 },
-    { label: '₹25k - ₹50k', min: 25000, max: 50000 },
-    { label: '₹50k - ₹1 L', min: 50000, max: 100000 },
-    { label: '₹1 L - ₹2 L', min: 100000, max: 200000 },
-    { label: '₹2 L+', min: 200000, max: null },
-  ];
-
-  const pricePresets = route === 'rent' ? rentPricePresets : buyPricePresets;
-
-  const statusOptions = [
-    'Ready to Move',
-    'Under Construction',
-    'New Launch',
-    'Upcoming'
-  ];
-
-  const allAmenitiesList = [
-    'Parking',
-    'Swimming Pool',
-    'Gym',
-    'Security',
-    'Club House',
-    'Power Backup',
-    'Lift',
-    'Garden',
-    'CCTV',
-    'Gated Community',
-    'Gas Pipeline',
-    'EV Charging',
-    'Tennis Court',
-    'Pet Friendly',
-    'Cafeteria'
-  ];
-
-  const visibleAmenities = showAllAmenities ? allAmenitiesList : allAmenitiesList.slice(0, 8);
-
-  const postedByOptions = ['Owner', 'Agent', 'Builder'];
-  const furnishingOptions = ['Furnished', 'Semi-Furnished', 'Unfurnished'];
-  const bathroomOptions = ['1', '2', '3', '4+'];
-  const facingOptions = ['North', 'East', 'North-East', 'South', 'West'];
-
-  // Toggle helper for arrays
   const toggleArrayItem = (key: keyof MarketplaceFilterState, item: string) => {
     onUpdateFilters((prev) => {
       const currentList = (prev[key] as string[]) || [];
@@ -113,95 +121,37 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
     });
   };
 
-  // Active filter count calculation
-  const getAppliedFiltersSummary = () => {
-    const badges: { label: string; onRemove: () => void }[] = [];
-    if (filterState.location) {
-      badges.push({
-        label: `City: ${filterState.location}`,
-        onRemove: () => onUpdateFilters(p => ({ ...p, location: '' }))
-      });
-    }
-    if (filterState.minPrice !== null || filterState.maxPrice !== null) {
-      let priceTxt = 'Price';
-      if (filterState.minPrice && filterState.maxPrice) {
-        priceTxt = `₹${(filterState.minPrice / 100000).toFixed(0)}L - ₹${(filterState.maxPrice / 100000).toFixed(0)}L`;
-      } else if (filterState.minPrice) {
-        priceTxt = `> ₹${(filterState.minPrice / 100000).toFixed(0)}L`;
-      } else if (filterState.maxPrice) {
-        priceTxt = `< ₹${(filterState.maxPrice / 100000).toFixed(0)}L`;
-      }
-      badges.push({
-        label: priceTxt,
-        onRemove: () => onUpdateFilters(p => ({ ...p, minPrice: null, maxPrice: null }))
-      });
-    }
-    filterState.bhk.forEach(b => {
-      badges.push({
-        label: b,
-        onRemove: () => toggleArrayItem('bhk', b)
-      });
-    });
-    filterState.propertyTypes.forEach(t => {
-      badges.push({
-        label: t,
-        onRemove: () => toggleArrayItem('propertyTypes', t)
-      });
-    });
-    filterState.status.forEach(s => {
-      badges.push({
-        label: s,
-        onRemove: () => toggleArrayItem('status', s)
-      });
-    });
-    filterState.postedBy.forEach(p => {
-      badges.push({
-        label: `By: ${p}`,
-        onRemove: () => toggleArrayItem('postedBy', p)
-      });
-    });
-    if (filterState.reraApprovedOnly) {
-      badges.push({
-        label: 'RERA Approved',
-        onRemove: () => onUpdateFilters(p => ({ ...p, reraApprovedOnly: false }))
-      });
-    }
-    return badges;
-  };
+  const furnishingOptions = ['Furnished', 'Semi Furnished', 'Unfurnished'];
+  const amenitiesList = ['Parking', 'Swimming Pool', 'Gym', 'Security', 'Club House', 'Power Backup', 'Lift', 'Garden', 'CCTV'];
 
-  const appliedBadges = getAppliedFiltersSummary();
+  // Min and Max price defaults
+  const isRent = route === 'rent';
+  const minPriceVal = filterState.minPrice !== null ? `₹ ${filterState.minPrice.toLocaleString('en-IN')}` : isRent ? '₹ 20,000' : '₹ 50,000';
+  const maxPriceVal = filterState.maxPrice !== null ? `₹ ${filterState.maxPrice.toLocaleString('en-IN')}` : isRent ? '₹ 2,00,000' : '₹ 5,00,00,000';
 
   return (
-    <aside className={`w-full bg-white lg:border lg:border-slate-200/80 lg:rounded-2xl p-4 sm:p-5 space-y-6 ${className}`}>
+    <aside className={`w-full bg-white border border-slate-200/90 rounded-2xl p-5 space-y-6 shadow-xs ${className}`}>
       
-      {/* Header */}
-      <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+      {/* Header: Filters + Clear All */}
+      <div className="flex items-center justify-between pb-3 border-b border-slate-100">
         <div className="flex items-center gap-2">
-          <Sliders className="w-4 h-4 text-blue-600" />
-          <h2 className="font-semibold text-slate-900 text-sm tracking-wide uppercase">Filters</h2>
-          {appliedBadges.length > 0 && (
-            <span className="px-2 py-0.5 text-[11px] font-bold bg-blue-600 text-white rounded-full">
-              {appliedBadges.length}
-            </span>
-          )}
+          <SlidersHorizontal className="w-4 h-4 text-slate-800" />
+          <h2 className="font-bold text-slate-900 text-sm tracking-wide">Filters</h2>
         </div>
         
         <div className="flex items-center gap-2">
-          {appliedBadges.length > 0 && (
-            <button
-              type="button"
-              onClick={onResetFilters}
-              className="text-xs font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1 hover:underline cursor-pointer"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>Reset All</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={onResetFilters}
+            className="text-xs font-semibold text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
+          >
+            Clear All
+          </button>
           {isMobileDrawer && (
             <button
               type="button"
               onClick={onCloseMobileDrawer}
-              className="p-1 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100"
+              className="p-1 text-slate-400 hover:text-slate-700 rounded-lg ml-1"
             >
               <X className="w-5 h-5" />
             </button>
@@ -209,309 +159,237 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
         </div>
       </div>
 
-      {/* Applied Filters Badges */}
-      {appliedBadges.length > 0 && (
-        <div className="space-y-1.5 pb-3 border-b border-slate-100">
-          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
-            Active Filters
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {appliedBadges.map((badge, idx) => (
-              <span
-                key={idx}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-medium"
-              >
-                <span>{badge.label}</span>
-                <button
-                  type="button"
-                  onClick={badge.onRemove}
-                  className="hover:text-blue-950 p-0.5 rounded-full hover:bg-blue-200/60 cursor-pointer"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </span>
-            ))}
-          </div>
+      {/* 1. Location Section */}
+      <div className="space-y-2.5">
+        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+          <MapPin className="w-3.5 h-3.5 text-slate-500" />
+          <span>Location</span>
         </div>
-      )}
 
-      {/* 1. Location Filter */}
-      <div className="space-y-2">
-        <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block">
-          Location
-        </label>
-        <select
-          value={filterState.location}
-          onChange={(e) => onUpdateFilters(p => ({ ...p, location: e.target.value }))}
-          className="w-full text-xs font-medium bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
-        >
-          <option value="">All Locations / Pan-India</option>
-          {POPULAR_LOCATIONS.map(loc => (
-            <option key={loc} value={loc.toLowerCase()}>{loc}</option>
-          ))}
-        </select>
+        {/* City Select */}
+        <div className="relative">
+          <select
+            value={filterState.location || 'gurgaon'}
+            onChange={(e) => onUpdateFilters(p => ({ ...p, location: e.target.value }))}
+            className="w-full text-xs font-semibold bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-800 appearance-none focus:outline-none focus:border-slate-400 cursor-pointer shadow-2xs"
+          >
+            {POPULAR_LOCATIONS.map(loc => (
+              <option key={loc} value={loc.toLowerCase()}>{loc}</option>
+            ))}
+          </select>
+          <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        </div>
+
+        {/* Sector / Sub-Locality Select */}
+        <div className="relative">
+          <select
+            value={filterState.query || 'Sector 57'}
+            onChange={(e) => onUpdateFilters(p => ({ ...p, query: e.target.value }))}
+            className="w-full text-xs font-semibold bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-800 appearance-none focus:outline-none focus:border-slate-400 cursor-pointer shadow-2xs"
+          >
+            <option value="">All Sectors</option>
+            {subLocalities.map(sub => (
+              <option key={sub} value={sub}>{sub}</option>
+            ))}
+          </select>
+          <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        </div>
+
+        {/* Sub Locality (Optional) text placeholder selector */}
+        <div className="relative">
+          <select
+            className="w-full text-xs font-medium text-slate-400 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 appearance-none focus:outline-none focus:border-slate-400 cursor-pointer shadow-2xs"
+            defaultValue=""
+          >
+            <option value="" disabled>Sub Locality (Optional)</option>
+            <option value="block-a">Block A / Phase 1</option>
+            <option value="block-b">Block B / Phase 2</option>
+            <option value="block-c">Block C / Extension</option>
+          </select>
+          <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        </div>
       </div>
 
-      {/* 2. BHK Selector (Only for Buy, Rent, or Projects) */}
-      {(route === 'buy' || route === 'rent' || route === 'projects') && (
+      {/* 2. Price Range Section */}
+      <div className="space-y-3 pt-3 border-t border-slate-100">
+        <div className="flex items-center justify-between text-xs font-bold text-slate-900">
+          <div className="flex items-center gap-1.5">
+            <IndianRupee className="w-3.5 h-3.5 text-slate-500" />
+            <span>Price Range</span>
+          </div>
+        </div>
+
+        {/* Min and Max Inputs matching reference */}
+        <div className="flex items-center gap-2">
+          <div className="flex-1 bg-slate-50/80 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800">
+            {minPriceVal}
+          </div>
+          <span className="text-[11px] text-slate-400 font-medium">to</span>
+          <div className="flex-1 bg-slate-50/80 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 text-right">
+            {maxPriceVal}
+          </div>
+        </div>
+
+        {/* Dual Slider bar visual mockup */}
+        <div className="pt-2 px-1">
+          <div className="relative w-full h-1.5 bg-slate-200 rounded-full">
+            <div className="absolute left-[10%] right-[20%] h-full bg-slate-900 rounded-full" />
+            {/* Left handle */}
+            <div className="absolute left-[10%] top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-slate-900 border-2 border-white shadow-sm cursor-pointer" />
+            {/* Right handle */}
+            <div className="absolute right-[20%] top-1/2 -translate-y-1/2 translate-x-1/2 w-4 h-4 rounded-full bg-slate-900 border-2 border-white shadow-sm cursor-pointer" />
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Property Type Section */}
+      <div className="space-y-2.5 pt-3 border-t border-slate-100">
+        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+          <Home className="w-3.5 h-3.5 text-slate-500" />
+          <span>Property Type</span>
+        </div>
+
         <div className="space-y-2">
-          <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block">
-            BHK Configuration
-          </label>
-          <div className="grid grid-cols-3 gap-1.5">
+          {propertyTypes.map((item) => {
+            const isChecked = filterState.propertyTypes.some(t => t.toLowerCase() === item.name.toLowerCase());
+            return (
+              <label
+                key={item.name}
+                className="flex items-center justify-between text-xs text-slate-700 hover:text-slate-950 cursor-pointer group select-none"
+              >
+                <div className="flex items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => toggleArrayItem('propertyTypes', item.name)}
+                    className="w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900 cursor-pointer"
+                  />
+                  <span className="font-medium">{item.name}</span>
+                </div>
+                <span className="text-[11px] text-slate-400 font-normal">
+                  ({item.count})
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 4. BHK Section (For Rent, Buy, Projects) */}
+      {(route === 'rent' || route === 'buy' || route === 'projects') && (
+        <div className="space-y-2.5 pt-3 border-t border-slate-100">
+          <div className="text-xs font-bold text-slate-900">
+            BHK
+          </div>
+
+          <div className="space-y-2">
             {bhkOptions.map((bhk) => {
-              const isSelected = filterState.bhk.includes(bhk);
+              const isChecked = filterState.bhk.includes(bhk.value);
               return (
-                <button
-                  key={bhk}
-                  type="button"
-                  onClick={() => toggleArrayItem('bhk', bhk)}
-                  className={`py-2 px-2 text-xs font-semibold rounded-lg border text-center transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400 hover:bg-slate-100'
-                  }`}
+                <label
+                  key={bhk.label}
+                  className="flex items-center justify-between text-xs text-slate-700 hover:text-slate-950 cursor-pointer group select-none"
                 >
-                  {bhk}
-                </button>
+                  <div className="flex items-center gap-2.5">
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => toggleArrayItem('bhk', bhk.value)}
+                      className="w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900 cursor-pointer"
+                    />
+                    <span className="font-medium">{bhk.label}</span>
+                  </div>
+                  <span className="text-[11px] text-slate-400 font-normal">
+                    ({bhk.count})
+                  </span>
+                </label>
               );
             })}
           </div>
         </div>
       )}
 
-      {/* 3. Price Range Filter */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block">
-            Budget / Price
-          </label>
-          {(filterState.minPrice !== null || filterState.maxPrice !== null) && (
-            <button
-              type="button"
-              onClick={() => onUpdateFilters(p => ({ ...p, minPrice: null, maxPrice: null }))}
-              className="text-[11px] text-blue-600 hover:underline"
-            >
-              Clear
-            </button>
-          )}
-        </div>
+      {/* 5. Collapsible Furnishing Section */}
+      <div className="pt-3 border-t border-slate-100">
+        <button
+          type="button"
+          onClick={() => setFurnishingExpanded(!furnishingExpanded)}
+          className="w-full flex items-center justify-between text-xs font-bold text-slate-900 hover:text-slate-700 cursor-pointer"
+        >
+          <span>Furnishing</span>
+          <ChevronRight className={`w-4 h-4 text-slate-400 transition-transform ${furnishingExpanded ? 'rotate-90' : ''}`} />
+        </button>
 
-        {/* Quick Range Pills */}
-        <div className="flex flex-wrap gap-1.5">
-          {pricePresets.map((preset, idx) => {
-            const isPresetActive = filterState.minPrice === preset.min && filterState.maxPrice === preset.max;
-            return (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => {
-                  if (isPresetActive) {
-                    onUpdateFilters(p => ({ ...p, minPrice: null, maxPrice: null }));
-                  } else {
-                    onUpdateFilters(p => ({ ...p, minPrice: preset.min, maxPrice: preset.max }));
-                  }
-                }}
-                className={`px-2.5 py-1 text-[11px] font-medium rounded-lg border transition-all cursor-pointer ${
-                  isPresetActive
-                    ? 'bg-amber-400 text-slate-950 border-amber-400 font-bold shadow-xs'
-                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Min & Max inputs */}
-        <div className="grid grid-cols-2 gap-2 pt-1">
-          <div>
-            <span className="text-[10px] text-slate-400 font-medium block mb-1">Min (₹)</span>
-            <input
-              type="number"
-              placeholder="0"
-              value={filterState.minPrice ?? ''}
-              onChange={(e) => {
-                const val = e.target.value ? parseInt(e.target.value, 10) : null;
-                onUpdateFilters(p => ({ ...p, minPrice: val }));
-              }}
-              className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-          <div>
-            <span className="text-[10px] text-slate-400 font-medium block mb-1">Max (₹)</span>
-            <input
-              type="number"
-              placeholder="Any"
-              value={filterState.maxPrice ?? ''}
-              onChange={(e) => {
-                const val = e.target.value ? parseInt(e.target.value, 10) : null;
-                onUpdateFilters(p => ({ ...p, maxPrice: val }));
-              }}
-              className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* 4. Property Type */}
-      <div className="space-y-2">
-        <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block">
-          Property Type
-        </label>
-        <div className="space-y-1.5">
-          {propertyTypeOptions.map((type) => {
-            const isChecked = filterState.propertyTypes.includes(type);
-            return (
-              <label
-                key={type}
-                className="flex items-center gap-2.5 text-xs text-slate-700 hover:text-slate-900 cursor-pointer py-0.5"
-              >
+        {furnishingExpanded && (
+          <div className="space-y-2 pt-2.5 animate-in fade-in">
+            {furnishingOptions.map((furn) => (
+              <label key={furn} className="flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={isChecked}
-                  onChange={() => toggleArrayItem('propertyTypes', type)}
-                  className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  checked={filterState.furnishing?.includes(furn)}
+                  onChange={() => toggleArrayItem('furnishing', furn)}
+                  className="w-3.5 h-3.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
                 />
-                <span className="font-medium">{type}</span>
+                <span>{furn}</span>
               </label>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 5. Possession / Project Status */}
-      <div className="space-y-2">
-        <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block">
-          Possession / Status
-        </label>
-        <div className="space-y-1.5">
-          {statusOptions.map((status) => {
-            const isChecked = filterState.status.includes(status);
-            return (
-              <label
-                key={status}
-                className="flex items-center gap-2.5 text-xs text-slate-700 hover:text-slate-900 cursor-pointer py-0.5"
-              >
-                <input
-                  type="checkbox"
-                  checked={isChecked}
-                  onChange={() => toggleArrayItem('status', status)}
-                  className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                />
-                <span className="font-medium">{status}</span>
-              </label>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 6. RERA Approved Only Switch */}
-      <div className="pt-2 pb-1 border-t border-slate-100">
-        <label className="flex items-center justify-between cursor-pointer group">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span className="text-xs font-bold text-slate-800">RERA Approved Only</span>
+            ))}
           </div>
-          <input
-            type="checkbox"
-            checked={filterState.reraApprovedOnly}
-            onChange={(e) => onUpdateFilters(p => ({ ...p, reraApprovedOnly: e.target.checked }))}
-            className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-          />
-        </label>
-      </div>
-
-      {/* 7. Amenities */}
-      <div className="space-y-2 pt-2 border-t border-slate-100">
-        <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block">
-          Amenities
-        </label>
-        <div className="space-y-1.5">
-          {visibleAmenities.map((amenity) => {
-            const isChecked = filterState.amenities.includes(amenity);
-            return (
-              <label
-                key={amenity}
-                className="flex items-center gap-2.5 text-xs text-slate-700 hover:text-slate-900 cursor-pointer py-0.5"
-              >
-                <input
-                  type="checkbox"
-                  checked={isChecked}
-                  onChange={() => toggleArrayItem('amenities', amenity)}
-                  className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                />
-                <span className="font-medium">{amenity}</span>
-              </label>
-            );
-          })}
-        </div>
-        {allAmenitiesList.length > 8 && (
-          <button
-            type="button"
-            onClick={() => setShowAllAmenities(!showAllAmenities)}
-            className="text-xs font-semibold text-blue-600 hover:underline pt-1 block cursor-pointer"
-          >
-            {showAllAmenities ? 'Show Fewer Amenities' : `+ View ${allAmenitiesList.length - 8} More`}
-          </button>
         )}
       </div>
 
-      {/* 8. Posted By */}
-      <div className="space-y-2 pt-2 border-t border-slate-100">
-        <label className="text-xs font-bold text-slate-800 uppercase tracking-wider block">
-          Posted By
-        </label>
-        <div className="flex flex-wrap gap-1.5">
-          {postedByOptions.map((posted) => {
-            const isChecked = filterState.postedBy.includes(posted);
-            return (
-              <button
-                key={posted}
-                type="button"
-                onClick={() => toggleArrayItem('postedBy', posted)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-all cursor-pointer ${
-                  isChecked
-                    ? 'bg-slate-900 text-white border-slate-900 font-semibold'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                {posted}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 9. Expandable "More Filters" */}
-      <div className="pt-2 border-t border-slate-100">
+      {/* 6. Collapsible Amenities Section */}
+      <div className="pt-3 border-t border-slate-100">
         <button
           type="button"
-          onClick={() => setShowMoreFilters(!showMoreFilters)}
-          className="w-full flex items-center justify-between text-xs font-bold text-slate-800 hover:text-blue-600 py-1.5 cursor-pointer"
+          onClick={() => setAmenitiesExpanded(!amenitiesExpanded)}
+          className="w-full flex items-center justify-between text-xs font-bold text-slate-900 hover:text-slate-700 cursor-pointer"
         >
-          <span>More Filters (Furnishing, Facing, Bathrooms)</span>
-          {showMoreFilters ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          <span>Amenities</span>
+          <ChevronRight className={`w-4 h-4 text-slate-400 transition-transform ${amenitiesExpanded ? 'rotate-90' : ''}`} />
         </button>
 
-        {showMoreFilters && (
-          <div className="space-y-4 pt-3 mt-2 border-t border-slate-100">
-            {/* Bathrooms */}
-            <div className="space-y-2">
-              <label className="text-[11px] font-bold text-slate-700 uppercase block">
-                Bathrooms
+        {amenitiesExpanded && (
+          <div className="space-y-2 pt-2.5 animate-in fade-in">
+            {amenitiesList.map((amenity) => (
+              <label key={amenity} className="flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={filterState.amenities?.includes(amenity)}
+                  onChange={() => toggleArrayItem('amenities', amenity)}
+                  className="w-3.5 h-3.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                />
+                <span>{amenity}</span>
               </label>
-              <div className="flex gap-1.5">
-                {bathroomOptions.map(b => (
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 7. Collapsible More Filters Section */}
+      <div className="pt-3 border-t border-slate-100">
+        <button
+          type="button"
+          onClick={() => setMoreFiltersExpanded(!moreFiltersExpanded)}
+          className="w-full flex items-center justify-between text-xs font-bold text-slate-900 hover:text-slate-700 cursor-pointer"
+        >
+          <span>More Filters</span>
+          <ChevronRight className={`w-4 h-4 text-slate-400 transition-transform ${moreFiltersExpanded ? 'rotate-90' : ''}`} />
+        </button>
+
+        {moreFiltersExpanded && (
+          <div className="space-y-3 pt-2.5 text-xs animate-in fade-in">
+            <div>
+              <span className="text-[11px] font-bold text-slate-700 uppercase block mb-1.5">Bathrooms</span>
+              <div className="flex gap-1">
+                {['1', '2', '3', '4+'].map((b) => (
                   <button
                     key={b}
                     type="button"
                     onClick={() => toggleArrayItem('bathrooms', b)}
-                    className={`flex-1 py-1.5 text-xs font-semibold rounded-lg border text-center cursor-pointer ${
+                    className={`flex-1 py-1.5 rounded-lg border text-center font-semibold text-xs cursor-pointer ${
                       filterState.bathrooms?.includes(b)
-                        ? 'bg-blue-600 text-white border-blue-600'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                     }`}
                   >
                     {b}
@@ -520,73 +398,28 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
               </div>
             </div>
 
-            {/* Furnishing */}
-            <div className="space-y-2">
-              <label className="text-[11px] font-bold text-slate-700 uppercase block">
-                Furnishing
+            <div>
+              <label className="flex items-center justify-between cursor-pointer">
+                <span className="text-xs font-semibold text-slate-800">RERA Approved Only</span>
+                <input
+                  type="checkbox"
+                  checked={filterState.reraApprovedOnly}
+                  onChange={(e) => onUpdateFilters(p => ({ ...p, reraApprovedOnly: e.target.checked }))}
+                  className="w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                />
               </label>
-              <div className="space-y-1">
-                {furnishingOptions.map(f => (
-                  <label key={f} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={filterState.furnishing?.includes(f)}
-                      onChange={() => toggleArrayItem('furnishing', f)}
-                      className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600"
-                    />
-                    <span>{f}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            {/* Facing */}
-            <div className="space-y-2">
-              <label className="text-[11px] font-bold text-slate-700 uppercase block">
-                Facing
-              </label>
-              <div className="flex flex-wrap gap-1">
-                {facingOptions.map(facing => (
-                  <button
-                    key={facing}
-                    type="button"
-                    onClick={() => toggleArrayItem('facing', facing)}
-                    className={`px-2.5 py-1 text-[11px] font-medium rounded-md border cursor-pointer ${
-                      filterState.facing?.includes(facing)
-                        ? 'bg-blue-600 text-white border-blue-600'
-                        : 'bg-slate-50 text-slate-700 border-slate-200'
-                    }`}
-                  >
-                    {facing}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Builder Filter */}
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-bold text-slate-700 uppercase block">
-                Builder / Developer
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. DLF, Godrej, Prestige"
-                value={filterState.builder || ''}
-                onChange={(e) => onUpdateFilters(p => ({ ...p, builder: e.target.value }))}
-                className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
             </div>
           </div>
         )}
       </div>
 
-      {/* Bottom Action for Mobile Drawer */}
+      {/* Mobile Drawer Bottom Action */}
       {isMobileDrawer && (
-        <div className="pt-4 border-t border-slate-200 sticky bottom-0 bg-white">
+        <div className="pt-4 border-t border-slate-200">
           <button
             type="button"
             onClick={onCloseMobileDrawer}
-            className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm rounded-xl shadow-lg cursor-pointer"
+            className="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer"
           >
             Apply Filters
           </button>

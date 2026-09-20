@@ -8,23 +8,22 @@ import {
   SortOption 
 } from '../../types/marketplace';
 import { propertyService } from '../../services/propertyService';
-import { PropertySearchBar } from './PropertySearchBar';
-import { ResultsHeader } from './ResultsHeader';
+import { ListingHero } from './ListingHero';
 import { CategoryTabs } from './CategoryTabs';
+import { ResultsSummary } from './ResultsSummary';
 import { FilterSidebar } from './FilterSidebar';
-import { PropertyCard } from './PropertyCard';
 import { PropertyListCard } from './PropertyListCard';
 import { ProjectCard } from './ProjectCard';
 import { CommercialCard } from './CommercialCard';
 import { LandCard } from './LandCard';
+import { RightMapPanel } from './RightMapPanel';
 import { PropertyMap } from './PropertyMap';
 import { QuickViewModal } from './QuickViewModal';
 import { ContactAgentModal } from './ContactAgentModal';
 import { CompareDrawer } from './CompareDrawer';
 import { CompareModal } from './CompareModal';
 import { EmptyState } from './EmptyState';
-import { PropertyCardSkeleton } from './PropertyCardSkeleton';
-import { ChevronLeft, ChevronRight, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, SlidersHorizontal, Sparkles, Bell, X, Check } from 'lucide-react';
 
 interface MarketplaceListingPageProps {
   route: MarketplaceRoute;
@@ -62,6 +61,9 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
   const [contactItem, setContactItem] = useState<MarketplaceProperty | MarketplaceProject | null>(null);
   const [comparedProperties, setComparedProperties] = useState<MarketplaceProperty[]>([]);
   const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
+  const [isAlertModalOpen, setIsAlertModalOpen] = useState(false);
+  const [alertSubmitted, setAlertSubmitted] = useState(false);
+  const [alertEmail, setAlertEmail] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 6;
 
@@ -88,53 +90,22 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
     return allMatchedItems.slice(start, start + itemsPerPage);
   }, [allMatchedItems, currentPage, itemsPerPage]);
 
-  // Active filters count for badge
-  const activeFiltersCount = useMemo(() => {
-    let count = 0;
-    if (filterState.location) count++;
-    if (filterState.query) count++;
-    if (filterState.minPrice !== null || filterState.maxPrice !== null) count++;
-    if (filterState.bhk.length > 0) count += filterState.bhk.length;
-    if (filterState.propertyTypes.length > 0) count += filterState.propertyTypes.length;
-    if (filterState.status.length > 0) count += filterState.status.length;
-    if (filterState.amenities.length > 0) count += filterState.amenities.length;
-    if (filterState.postedBy.length > 0) count += filterState.postedBy.length;
-    if (filterState.reraApprovedOnly) count++;
-    return count;
-  }, [filterState]);
-
-  // Compare toggles
-  const handleToggleCompare = (prop: MarketplaceProperty) => {
-    setComparedProperties(prev => {
-      const exists = prev.some(p => p.id === prop.id);
-      if (exists) {
-        return prev.filter(p => p.id !== prop.id);
-      }
-      if (prev.length >= 4) {
-        alert('You can compare a maximum of 4 properties at a time.');
-        return prev;
-      }
-      return [...prev, prop];
-    });
-  };
-
-  const handleRemoveCompare = (id: string) => {
-    setComparedProperties(prev => prev.filter(p => p.id !== id));
-  };
-
-  const handleClearCompare = () => {
-    setComparedProperties([]);
-  };
-
-  // Search handler from Top Search Bar
-  const handleTopSearch = (query: string, location: string) => {
-    setCurrentPage(1);
-    updateFilters(prev => ({
-      ...prev,
-      query,
-      location,
-    }));
-  };
+  // Compute counts by property type for CategoryTabs
+  const typeCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    if (!isProjectsRoute) {
+      (propertyResults.items as MarketplaceProperty[]).forEach((p) => {
+        const t = (p.propertyType || '').toLowerCase();
+        counts[t] = (counts[t] || 0) + 1;
+      });
+    } else {
+      (projectResults.items as MarketplaceProject[]).forEach((p) => {
+        const s = (p.status || '').toLowerCase();
+        counts[s] = (counts[s] || 0) + 1;
+      });
+    }
+    return counts;
+  }, [propertyResults, projectResults, isProjectsRoute]);
 
   // Category Tab handler
   const handleSelectCategory = (category: string) => {
@@ -142,60 +113,74 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
     updateFilters(prev => ({
       ...prev,
       categoryTab: category,
+      propertyTypes: category === 'All' ? [] : [category]
     }));
   };
 
-  // Quick Brochure download handler
-  const handleDownloadBrochure = (project: MarketplaceProject) => {
-    alert(`Downloading verified brochure for ${project.name} (RERA: ${project.reraId})`);
+  const handleAlertSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!alertEmail) return;
+    setAlertSubmitted(true);
+    setTimeout(() => {
+      setIsAlertModalOpen(false);
+      setAlertSubmitted(false);
+      setAlertEmail('');
+    }, 2000);
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+    <div className="min-h-screen bg-[#f8fafc] flex flex-col font-sans text-slate-800">
       
-      {/* 1. Large Top Search Bar */}
-      <PropertySearchBar
-        initialQuery={filterState.query}
-        initialLocation={filterState.location}
-        onSearch={handleTopSearch}
-        placeholder={
-          isProjectsRoute
-            ? 'Search residential projects, builders, or localities...'
-            : route === 'commercial'
-            ? 'Search office spaces, retail shops, or business parks...'
-            : route === 'land'
-            ? 'Search residential plots, agricultural land, or acreages...'
-            : 'Search locality, project, BHK, or property name...'
-        }
-      />
+      {/* 1. Cinematic Hero Section with Category-Specific Real-Estate Imagery */}
+      <ListingHero route={route} />
 
-      {/* 2. Results Header (Breadcrumb, Title, Results count, Sort, Grid/List/Map toggle) */}
-      <ResultsHeader
-        route={route}
-        filterState={filterState}
-        totalCount={totalItems}
-        viewMode={viewMode}
-        onViewChange={changeView}
-        sortOption={sortOption}
-        onSortChange={changeSort}
-        onOpenMobileFilters={() => setMobileFilterOpen(true)}
-        activeFilterCount={activeFiltersCount}
-        onNavigateHome={onNavigateHome}
-      />
+      {/* 2. Main Page Container */}
+      <div className="max-w-[1440px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 space-y-5 flex-1">
+        
+        {/* Category Tabs & Sort By Dropdown */}
+        <CategoryTabs
+          route={route}
+          activeCategory={filterState.categoryTab || 'All'}
+          onSelectCategory={handleSelectCategory}
+          totalCount={totalItems}
+          typeCounts={typeCounts}
+          sortOption={sortOption}
+          onSortChange={changeSort}
+        />
 
-      {/* 3. Category Sub-Tabs */}
-      <CategoryTabs
-        route={route}
-        activeCategory={filterState.categoryTab || 'All'}
-        onSelectCategory={handleSelectCategory}
-      />
+        {/* Compact 4-Column Information Summary Strip */}
+        <ResultsSummary
+          route={route}
+          totalCount={totalItems}
+          cityName={filterState.location || 'Gurgaon'}
+        />
 
-      {/* 4. Main Body: Filter Sidebar + Content Area */}
-      <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 flex-1">
-        <div className="flex flex-col lg:flex-row gap-8 items-start">
+        {/* Mobile Filter & View Toggle Bar */}
+        <div className="lg:hidden flex items-center justify-between gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => setMobileFilterOpen(true)}
+            className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 bg-white border border-slate-200 rounded-xl font-bold text-xs text-slate-900 shadow-2xs"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Filters</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => changeView(viewMode === 'map' ? 'grid' : 'map')}
+            className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 bg-slate-900 text-white rounded-xl font-bold text-xs shadow-2xs"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+            <span>{viewMode === 'map' ? 'List View' : 'Map View'}</span>
+          </button>
+        </div>
+
+        {/* 3. Main 3-Column Layout: Left Filter Sidebar + Center Property Results + Right Map Panel */}
+        <div className="flex flex-col lg:flex-row gap-6 items-start pt-2">
           
-          {/* Left Sidebar (Desktop, 300px) */}
-          <div className="hidden lg:block w-72 lg:w-80 shrink-0 sticky top-4">
+          {/* Left Column: Filter Sidebar (approx 280px) */}
+          <div className="hidden lg:block w-72 lg:w-80 shrink-0 sticky top-24">
             <FilterSidebar
               route={route}
               filterState={filterState}
@@ -210,34 +195,34 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
             />
           </div>
 
-          {/* Right Main Grid / List / Map Canvas */}
-          <div className="flex-1 w-full min-w-0 space-y-6">
+          {/* Center Column: Property / Project Cards Canvas */}
+          <div className="flex-1 w-full min-w-0 space-y-5">
             
-            {/* If Map View is selected */}
+            {/* If Full Map View is toggled */}
             {viewMode === 'map' ? (
               <div className="space-y-4">
-                <div className="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200">
-                  <div className="flex items-center gap-2 text-xs text-slate-600">
+                <div className="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
                     <Sparkles className="w-4 h-4 text-amber-500" />
-                    <span>Interactive Map View with live price pins</span>
+                    <span>Live Interactive Map with Property Pins</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => changeView('grid')}
-                    className="text-xs font-semibold text-blue-600 hover:underline"
+                    className="text-xs font-bold text-slate-900 hover:underline"
                   >
-                    Switch back to Grid
+                    Switch to List
                   </button>
                 </div>
 
                 <PropertyMap
                   properties={isProjectsRoute ? [] : (allMatchedItems as MarketplaceProperty[])}
-                  onSelectProperty={(p) => setQuickViewProperty(p)}
+                  onSelectProperty={(p) => onSelectPropertyDetails(p)}
                   selectedCity={filterState.location}
                 />
               </div>
             ) : totalItems === 0 ? (
-              /* Empty State when zero results match */
+              /* Empty State */
               <EmptyState
                 onResetFilters={resetFilters}
                 onExploreAll={() => {
@@ -248,101 +233,57 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
                 location={filterState.location}
               />
             ) : (
-              /* Results List / Grid */
-              <div className="space-y-6">
-                
-                {/* Grid View */}
-                {viewMode === 'grid' && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-6">
-                    {isProjectsRoute ? (
-                      (paginatedItems as MarketplaceProject[]).map((proj) => (
-                        <ProjectCard
-                          key={proj.id}
-                          project={proj}
-                          isSaved={savedPropertyIds.includes(proj.id)}
-                          onToggleSave={onToggleSaveProperty}
-                          onSelectProject={onSelectProjectDetails}
-                          onDownloadBrochure={handleDownloadBrochure}
-                        />
-                      ))
-                    ) : route === 'commercial' ? (
-                      (paginatedItems as MarketplaceProperty[]).map((prop) => (
-                        <CommercialCard
-                          key={prop.id}
-                          property={prop}
-                          isSaved={savedPropertyIds.includes(prop.id)}
-                          onToggleSave={onToggleSaveProperty}
-                          onSelect={onSelectPropertyDetails}
-                          onContactAgent={(p) => setContactItem(p)}
-                        />
-                      ))
-                    ) : route === 'land' ? (
-                      (paginatedItems as MarketplaceProperty[]).map((prop) => (
-                        <LandCard
-                          key={prop.id}
-                          property={prop}
-                          isSaved={savedPropertyIds.includes(prop.id)}
-                          onToggleSave={onToggleSaveProperty}
-                          onSelect={onSelectPropertyDetails}
-                          onContactAgent={(p) => setContactItem(p)}
-                        />
-                      ))
-                    ) : (
-                      (paginatedItems as MarketplaceProperty[]).map((prop) => (
-                        <PropertyCard
-                          key={prop.id}
-                          property={prop}
-                          isSaved={savedPropertyIds.includes(prop.id)}
-                          onToggleSave={onToggleSaveProperty}
-                          isCompared={comparedProperties.some(p => p.id === prop.id)}
-                          onToggleCompare={handleToggleCompare}
-                          onQuickView={(p) => setQuickViewProperty(p)}
-                          onSelect={onSelectPropertyDetails}
-                        />
-                      ))
-                    )}
-                  </div>
-                )}
-
-                {/* List View */}
-                {viewMode === 'list' && (
-                  <div className="space-y-5">
-                    {isProjectsRoute ? (
-                      (paginatedItems as MarketplaceProject[]).map((proj) => (
-                        <ProjectCard
-                          key={proj.id}
-                          project={proj}
-                          isSaved={savedPropertyIds.includes(proj.id)}
-                          onToggleSave={onToggleSaveProperty}
-                          onSelectProject={onSelectProjectDetails}
-                          onDownloadBrochure={handleDownloadBrochure}
-                        />
-                      ))
-                    ) : (
-                      (paginatedItems as MarketplaceProperty[]).map((prop) => (
-                        <PropertyListCard
-                          key={prop.id}
-                          property={prop}
-                          isSaved={savedPropertyIds.includes(prop.id)}
-                          onToggleSave={onToggleSaveProperty}
-                          isCompared={comparedProperties.some(p => p.id === prop.id)}
-                          onToggleCompare={handleToggleCompare}
-                          onQuickView={(p) => setQuickViewProperty(p)}
-                          onSelect={onSelectPropertyDetails}
-                          onContactAgent={(p) => setContactItem(p)}
-                        />
-                      ))
-                    )}
-                  </div>
+              /* Results Cards List */
+              <div className="space-y-4">
+                {isProjectsRoute ? (
+                  (paginatedItems as MarketplaceProject[]).map((proj) => (
+                    <ProjectCard
+                      key={proj.id}
+                      project={proj}
+                      isSaved={savedPropertyIds.includes(proj.id)}
+                      onToggleSave={onToggleSaveProperty}
+                      onSelectProject={onSelectProjectDetails}
+                    />
+                  ))
+                ) : route === 'commercial' ? (
+                  (paginatedItems as MarketplaceProperty[]).map((prop) => (
+                    <CommercialCard
+                      key={prop.id}
+                      property={prop}
+                      isSaved={savedPropertyIds.includes(prop.id)}
+                      onToggleSave={onToggleSaveProperty}
+                      onSelect={onSelectPropertyDetails}
+                    />
+                  ))
+                ) : route === 'land' ? (
+                  (paginatedItems as MarketplaceProperty[]).map((prop) => (
+                    <LandCard
+                      key={prop.id}
+                      property={prop}
+                      isSaved={savedPropertyIds.includes(prop.id)}
+                      onToggleSave={onToggleSaveProperty}
+                      onSelect={onSelectPropertyDetails}
+                    />
+                  ))
+                ) : (
+                  (paginatedItems as MarketplaceProperty[]).map((prop) => (
+                    <PropertyListCard
+                      key={prop.id}
+                      property={prop}
+                      isSaved={savedPropertyIds.includes(prop.id)}
+                      onToggleSave={onToggleSaveProperty}
+                      onSelect={onSelectPropertyDetails}
+                    />
+                  ))
                 )}
 
                 {/* Pagination Controls */}
                 {totalPages > 1 && (
-                  <div className="pt-8 pb-4 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-slate-200">
-                    <div className="text-xs text-slate-500">
-                      Showing <span className="font-bold text-slate-800">{((currentPage - 1) * itemsPerPage) + 1}</span> to{' '}
-                      <span className="font-bold text-slate-800">{Math.min(currentPage * itemsPerPage, totalItems)}</span> of{' '}
-                      <span className="font-bold text-slate-800">{totalItems}</span> properties
+                  <div className="pt-6 pb-2 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-slate-200">
+                    <div className="text-xs text-slate-500 font-medium">
+                      Showing <strong className="text-slate-900">{((currentPage - 1) * itemsPerPage) + 1}</strong> to{' '}
+                      <strong className="text-slate-900">{Math.min(currentPage * itemsPerPage, totalItems)}</strong> of{' '}
+                      <strong className="text-slate-900">{totalItems}</strong> properties
                     </div>
 
                     <div className="flex items-center gap-1.5">
@@ -351,9 +292,9 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
                         disabled={currentPage === 1}
                         onClick={() => {
                           setCurrentPage(prev => Math.max(prev - 1, 1));
-                          window.scrollTo({ top: 300, behavior: 'smooth' });
+                          window.scrollTo({ top: 350, behavior: 'smooth' });
                         }}
-                        className="px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
                       >
                         <ChevronLeft className="w-3.5 h-3.5" />
                         <span>Previous</span>
@@ -365,12 +306,12 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
                           type="button"
                           onClick={() => {
                             setCurrentPage(pageNum);
-                            window.scrollTo({ top: 300, behavior: 'smooth' });
+                            window.scrollTo({ top: 350, behavior: 'smooth' });
                           }}
                           className={`w-8 h-8 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                             currentPage === pageNum
-                              ? 'bg-blue-600 text-white shadow-sm'
-                              : 'text-slate-700 hover:bg-slate-200/60'
+                              ? 'bg-slate-900 text-white shadow-xs'
+                              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
                           }`}
                         >
                           {pageNum}
@@ -382,9 +323,9 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
                         disabled={currentPage === totalPages}
                         onClick={() => {
                           setCurrentPage(prev => Math.min(prev + 1, totalPages));
-                          window.scrollTo({ top: 300, behavior: 'smooth' });
+                          window.scrollTo({ top: 350, behavior: 'smooth' });
                         }}
-                        className="px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
                       >
                         <span>Next</span>
                         <ChevronRight className="w-3.5 h-3.5" />
@@ -398,12 +339,28 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
 
           </div>
 
-        </div>
-      </main>
+          {/* Right Column: Map Preview + Nearby Localities + Promotional Card (approx 300px) */}
+          <div className="hidden xl:block w-80 shrink-0 sticky top-24">
+            <RightMapPanel
+              route={route}
+              activeCity={filterState.location || 'Gurgaon'}
+              onOpenFullMap={() => changeView('map')}
+              onSelectLocality={(loc) => {
+                if (loc !== 'all') {
+                  updateFilters(p => ({ ...p, query: loc }));
+                }
+              }}
+              onOpenAlertModal={() => setIsAlertModalOpen(true)}
+            />
+          </div>
 
-      {/* 5. Mobile Filter Drawer (Modal / Bottom Sheet) */}
+        </div>
+
+      </div>
+
+      {/* Mobile Filter Drawer */}
       {mobileFilterOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/80 backdrop-blur-sm lg:hidden flex justify-end animate-in fade-in">
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs lg:hidden flex justify-end animate-in fade-in">
           <div 
             className="w-full max-w-md bg-white min-h-screen flex flex-col shadow-2xl animate-in slide-in-from-right"
             onClick={(e) => e.stopPropagation()}
@@ -426,7 +383,68 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
         </div>
       )}
 
-      {/* 6. Quick View Modal */}
+      {/* Property Alert Modal */}
+      {isAlertModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div 
+            className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 animate-in fade-in zoom-in-95"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <Bell className="w-4 h-4 text-amber-500" />
+                <h3 className="font-bold text-slate-900 text-sm">Instant Property Alerts</h3>
+              </div>
+              <button 
+                type="button" 
+                onClick={() => setIsAlertModalOpen(false)}
+                className="p-1 text-slate-400 hover:text-slate-700 rounded-md"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {alertSubmitted ? (
+              <div className="py-8 text-center space-y-2">
+                <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
+                  <Check className="w-6 h-6 stroke-[3]" />
+                </div>
+                <h4 className="font-bold text-slate-900 text-base">Alert Created Successfully!</h4>
+                <p className="text-xs text-slate-500">You will receive notifications for verified listings in {filterState.location || 'Gurgaon'}.</p>
+              </div>
+            ) : (
+              <form onSubmit={handleAlertSubmit} className="space-y-4 pt-3">
+                <p className="text-xs text-slate-600">
+                  Receive verified property matches directly to your inbox as soon as new listings are posted.
+                </p>
+
+                <div>
+                  <label className="text-[11px] font-bold text-slate-700 uppercase block mb-1">
+                    Your Email Address
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="name@example.com"
+                    value={alertEmail}
+                    onChange={(e) => setAlertEmail(e.target.value)}
+                    className="w-full text-xs bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer"
+                >
+                  Activate Alerts
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Quick View Modal */}
       {quickViewProperty && (
         <QuickViewModal
           property={quickViewProperty}
@@ -438,7 +456,7 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
         />
       )}
 
-      {/* 7. Contact Agent Modal */}
+      {/* Contact Agent Modal */}
       {contactItem && (
         <ContactAgentModal
           item={contactItem}
@@ -446,20 +464,19 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
         />
       )}
 
-      {/* 8. Compare Floating Drawer */}
+      {/* Compare Floating Drawer & Modal */}
       <CompareDrawer
         comparedProperties={comparedProperties}
-        onRemove={handleRemoveCompare}
-        onClearAll={handleClearCompare}
+        onRemove={(id) => setComparedProperties(p => p.filter(x => x.id !== id))}
+        onClearAll={() => setComparedProperties([])}
         onOpenCompareModal={() => setIsCompareModalOpen(true)}
       />
 
-      {/* 9. Compare Modal */}
       {isCompareModalOpen && (
         <CompareModal
           properties={comparedProperties}
           onClose={() => setIsCompareModalOpen(false)}
-          onRemove={handleRemoveCompare}
+          onRemove={(id) => setComparedProperties(p => p.filter(x => x.id !== id))}
           onSelectProperty={onSelectPropertyDetails}
         />
       )}

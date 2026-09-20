@@ -1,16 +1,19 @@
 import React, { useState } from 'react';
 import { 
+  Search, 
+  Bell, 
   Heart, 
   User, 
-  Plus, 
   ChevronDown, 
   Menu, 
   X, 
-  Building2, 
-  ShieldCheck, 
   Calculator, 
-  Compass,
-  LogOut
+  Compass, 
+  LogOut, 
+  Plus, 
+  Building2,
+  MapPin,
+  Sparkles
 } from 'lucide-react';
 import { PropertyMode } from '../types';
 
@@ -23,7 +26,7 @@ interface HeaderProps {
   onOpenAuth: () => void;
   onOpenEmiCalculator: () => void;
   onOpenGuide: (guideId: string) => void;
-  currentUser: { name: string; email: string; phone?: string } | null;
+  currentUser: { name: string; email: string; phone?: string; role?: string } | null;
   onLogout: () => void;
   onNavigateHome: () => void;
   onNavigateRoute?: (path: string, params?: Record<string, string>) => void;
@@ -44,83 +47,24 @@ export const Header: React.FC<HeaderProps> = ({
   onNavigateRoute,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
+  const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [searchModalOpen, setSearchModalOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const navItems = [
-    { 
-      label: 'Buy', 
-      mode: 'Buy' as PropertyMode,
-      path: '/buy',
-      subItems: [
-        { label: 'Apartments in Gurgaon', path: '/buy', params: { location: 'gurgaon', propertyType: 'apartment' } },
-        { label: 'Villas in Bangalore', path: '/buy', params: { location: 'bangalore', propertyType: 'villa' } },
-        { label: 'Sea-Facing Homes Mumbai', path: '/buy', params: { location: 'mumbai' } },
-        { label: 'Ready to Move Flats', path: '/buy', params: { status: 'ready-to-move' } }
-      ]
-    },
-    { 
-      label: 'Rent', 
-      mode: 'Rent' as PropertyMode,
-      path: '/rent',
-      subItems: [
-        { label: 'Furnished Rentals', path: '/rent', params: { furnishing: 'furnished' } },
-        { label: 'Studio Apartments', path: '/rent', params: { propertyType: 'studio' } },
-        { label: 'Corporate Leases', path: '/rent', params: { category: 'commercial' } },
-        { label: 'Pet-Friendly Homes', path: '/rent', params: { amenities: 'pet friendly' } }
-      ]
-    },
-    { 
-      label: 'Projects', 
-      mode: 'Projects' as PropertyMode,
-      path: '/projects',
-      subItems: [
-        { label: 'New Launches 2026', path: '/projects', params: { status: 'new-launch' } },
-        { label: 'Luxury Golf Estates', path: '/projects', params: { query: 'golf' } },
-        { label: 'RERA Approved Projects', path: '/projects', params: { rera: 'true' } },
-        { label: 'Top 10 Builders', path: '/projects', params: {} }
-      ]
-    },
-    { 
-      label: 'Commercial', 
-      mode: 'Commercial' as PropertyMode,
-      path: '/commercial',
-      subItems: [
-        { label: 'Grade-A Office Spaces', path: '/commercial', params: { type: 'office' } },
-        { label: 'SCO Commercial Plots', path: '/commercial', params: { type: 'shop' } },
-        { label: 'Retail High Streets', path: '/commercial', params: { type: 'showroom' } },
-        { label: 'Pre-Leased Assets', path: '/commercial', params: {} }
-      ]
-    },
-    { 
-      label: 'Land', 
-      mode: 'Land' as PropertyMode,
-      path: '/land',
-      subItems: [
-        { label: 'Freehold Plots', path: '/land', params: { type: 'plot' } },
-        { label: 'Gated Farmhouses', path: '/land', params: { type: 'plot' } },
-        { label: 'Industrial Land', path: '/land', params: { type: 'commercial land' } },
-        { label: 'Highway Express Parcels', path: '/land', params: {} }
-      ]
-    },
-    { 
-      label: 'Insights', 
-      mode: null,
-      path: '/insights',
-      subItems: [
-        { label: 'All Insights Hub', path: '/insights' },
-        { label: 'Market Trends', path: '/insights/market-trends' },
-        { label: 'Price Trends', path: '/insights/price-trends' },
-        { label: 'Locality Guides', path: '/insights/locality-guides' },
-        { label: 'Buying Guide', path: '/insights/buying-guide' },
-        { label: 'Renting Guide', path: '/insights/renting-guide' },
-        { label: 'Investment Guide', path: '/insights/investment-guide' },
-        { label: 'Real Estate News', path: '/insights/news' },
-        { label: 'EMI Calculator', action: 'emi' },
-      ]
-    },
+    { label: 'Buy', mode: 'Buy' as PropertyMode, path: '/buy' },
+    { label: 'Rent', mode: 'Rent' as PropertyMode, path: '/rent' },
+    { label: 'Projects', mode: 'Projects' as PropertyMode, path: '/projects' },
+    { label: 'Commercial', mode: 'Commercial' as PropertyMode, path: '/commercial' },
+    { label: 'Land', mode: 'Land' as PropertyMode, path: '/land' },
+    { label: 'Builders', mode: null, path: '/builders/dlf-luxury-estates' },
+    { label: 'Locations', mode: null, path: '/locations/gurgaon' },
+    { label: 'Insights', mode: null, path: '/insights' },
   ];
 
-  const handleItemClick = (item: typeof navItems[0]) => {
+  const handleNavClick = (item: typeof navItems[0]) => {
+    setMobileMenuOpen(false);
     if (onNavigateRoute && item.path) {
       onNavigateRoute(item.path);
     } else if (item.mode) {
@@ -130,214 +74,361 @@ export const Header: React.FC<HeaderProps> = ({
     }
   };
 
-  const handleSubItemClick = (sub: any) => {
-    setActiveDropdown(null);
-    setMobileMenuOpen(false);
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!searchQuery.trim()) return;
+    setSearchModalOpen(false);
+    if (onNavigateRoute) {
+      onNavigateRoute('/rent', { query: searchQuery.trim() });
+    }
+  };
 
-    if (sub.action === 'emi') {
-      onOpenEmiCalculator();
-    } else if (sub.action && sub.action.startsWith('guide')) {
-      onOpenGuide(sub.action);
-    } else if (sub.path && onNavigateRoute) {
-      onNavigateRoute(sub.path, sub.params);
+  const handleLogoutClick = () => {
+    setUserDropdownOpen(false);
+    onLogout();
+  };
+
+  const handleLoginClick = () => {
+    if (onNavigateRoute) {
+      onNavigateRoute('/login');
     } else {
-      const el = document.getElementById('featured-properties-section');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
+      onOpenAuth();
     }
   };
 
   return (
-    <header className="relative z-30 w-full border-b border-white/10 backdrop-blur-md bg-slate-950/40 sticky top-0 transition-all">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+    <header className="sticky top-0 z-40 w-full bg-white border-b border-slate-200/90 shadow-xs transition-colors">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[72px] flex items-center justify-between">
         
-        {/* Logo */}
-        <div className="flex items-center space-x-2">
+        {/* Left: 99 HECTARES Logo */}
+        <div className="flex items-center">
           <button 
             onClick={onNavigateHome}
             className="flex items-baseline space-x-1.5 group text-left cursor-pointer focus:outline-none"
-            title="99 Hectares - Home"
+            title="99 HECTARES - Home"
           >
-            <span className="font-serif text-3xl font-bold tracking-tight text-amber-400 group-hover:text-amber-300 transition-colors">
+            <span className="font-serif text-2xl sm:text-[26px] font-extrabold tracking-tight text-amber-500 group-hover:text-amber-600 transition-colors">
               99
             </span>
-            <span className="text-xl font-bold tracking-widest text-white uppercase group-hover:text-amber-300 transition-colors">
+            <span className="text-base sm:text-lg font-extrabold tracking-[0.2em] text-slate-900 uppercase group-hover:text-slate-700 transition-colors">
               HECTARES
             </span>
           </button>
         </div>
 
-        {/* Desktop Navigation */}
-        <nav className="hidden lg:flex items-center space-x-7 text-[14px] font-medium text-slate-200">
-          {navItems.map((item) => (
-            <div 
-              key={item.label}
-              className="relative"
-              onMouseEnter={() => setActiveDropdown(item.label)}
-              onMouseLeave={() => setActiveDropdown(null)}
-            >
+        {/* Center: Desktop Navigation */}
+        <nav className="hidden lg:flex items-center space-x-6 xl:space-x-8 text-[14px] font-medium text-slate-700 h-full">
+          {navItems.map((item) => {
+            const isActive = 
+              (item.mode && activeMode === item.mode) ||
+              (item.label === 'Insights' && (window.location.pathname.startsWith('/insights') || activeMode === null && window.location.pathname.includes('insights'))) ||
+              (item.label === 'Builders' && window.location.pathname.startsWith('/builders')) ||
+              (item.label === 'Locations' && window.location.pathname.startsWith('/locations'));
+
+            return (
               <button
-                onClick={() => handleItemClick(item)}
-                className={`hover:text-amber-400 transition-colors flex items-center gap-1.5 py-2 cursor-pointer ${
-                  item.mode === activeMode ? 'text-amber-400 font-semibold' : ''
+                key={item.label}
+                onClick={() => handleNavClick(item)}
+                className={`relative h-full flex items-center px-1 text-[13px] xl:text-[14px] transition-colors cursor-pointer hover:text-slate-950 font-medium ${
+                  isActive ? 'text-slate-950 font-semibold' : 'text-slate-600'
                 }`}
               >
                 <span>{item.label}</span>
-                <ChevronDown className={`w-3 h-3 opacity-70 transition-transform ${activeDropdown === item.label ? 'rotate-180 text-amber-400' : ''}`} />
+                {isActive && (
+                  <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-slate-900 rounded-t-full" />
+                )}
               </button>
-
-              {/* Mega Dropdown */}
-              {activeDropdown === item.label && (
-                <div className="absolute top-full left-0 mt-1 w-64 rounded-xl bg-slate-900/95 border border-slate-700/80 shadow-2xl backdrop-blur-xl p-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-3 py-1 border-b border-slate-800 mb-1">
-                    Featured in {item.label}
-                  </div>
-                  {item.subItems.map((sub) => (
-                    <button
-                      key={sub.label}
-                      onClick={() => handleSubItemClick(sub)}
-                      className="w-full text-left px-3 py-2 text-xs text-slate-200 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors flex items-center justify-between group"
-                    >
-                      <span>{sub.label}</span>
-                      <span className="text-amber-400 opacity-0 group-hover:opacity-100 text-[11px] transition-opacity">→</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </nav>
 
-        {/* Header Actions: Saved, Login, List Property */}
-        <div className="flex items-center space-x-3 sm:space-x-5 text-sm">
+        {/* Right Section: Authentication-State Aware */}
+        <div className="flex items-center space-x-2 sm:space-x-3">
           
-          {/* Saved Wishlist Button */}
-          <button 
-            onClick={onOpenSaved}
-            className="flex items-center text-slate-200 hover:text-white transition-colors gap-1.5 cursor-pointer relative py-1 px-2 rounded-lg hover:bg-white/10"
-            title="View saved properties"
+          {/* Search Icon Button (Always Visible) */}
+          <button
+            type="button"
+            onClick={() => setSearchModalOpen(true)}
+            className="w-9 h-9 rounded-full text-slate-700 hover:text-slate-950 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+            title="Search Properties"
           >
-            <Heart className={`w-4 h-4 ${savedCount > 0 ? 'fill-red-500 text-red-500' : ''}`} />
-            <span className="hidden sm:inline">Saved</span>
-            {savedCount > 0 && (
-              <span className="flex items-center justify-center bg-amber-400 text-slate-950 font-bold text-[10px] rounded-full w-4 h-4 ml-0.5">
-                {savedCount}
-              </span>
-            )}
+            <Search className="w-[18px] h-[18px]" />
           </button>
 
-          {/* Login / Profile Button */}
+          {/* Conditional Rendering Based on Authenticated User Session */}
           {currentUser ? (
-            <div className="relative group">
-              <button 
-                onClick={() => onNavigateRoute ? onNavigateRoute(currentUser.role === 'admin' ? '/admin-dashboard' : currentUser.role === 'agent' ? '/agent-dashboard' : '/dashboard') : onOpenAuth()}
-                className="flex items-center text-slate-200 hover:text-white transition-colors gap-1.5 cursor-pointer py-1 px-2.5 rounded-full bg-white/10 border border-white/20 text-xs font-medium"
+            /* Logged-In State */
+            <>
+              {/* Notifications Bell with badge */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setNotificationsOpen(!notificationsOpen)}
+                  className="relative w-9 h-9 rounded-full text-slate-700 hover:text-slate-950 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+                  title="Notifications"
+                >
+                  <Bell className="w-[18px] h-[18px]" />
+                  <span className="absolute top-1 right-1 w-4 h-4 bg-rose-500 text-white rounded-full text-[10px] font-bold flex items-center justify-center shadow-xs">
+                    3
+                  </span>
+                </button>
+
+                {notificationsOpen && (
+                  <div className="absolute right-0 top-full mt-2 w-72 bg-white rounded-2xl border border-slate-200 shadow-xl p-3 z-50 animate-in fade-in">
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-100 text-xs font-bold text-slate-900">
+                      <span>Notifications</span>
+                      <span className="text-[10px] font-normal text-blue-600 cursor-pointer">Mark all as read</span>
+                    </div>
+                    <div className="space-y-2 pt-2 text-xs">
+                      <div className="p-2 rounded-lg bg-blue-50/70 text-slate-800">
+                        <p className="font-semibold text-slate-900">Price Drop Alert!</p>
+                        <p className="text-[11px] text-slate-600">3 BHK Luxury Apartment in Sector 57 is now ₹75,000/mo</p>
+                      </div>
+                      <div className="p-2 rounded-lg bg-slate-50 text-slate-800">
+                        <p className="font-semibold text-slate-900">New Launch in Gurgaon</p>
+                        <p className="text-[11px] text-slate-600">DLF Phase 1 added 4 BHK Luxury Villas.</p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Favorites Heart with count */}
+              <button
+                type="button"
+                onClick={onOpenSaved}
+                className="relative w-9 h-9 rounded-full text-slate-700 hover:text-slate-950 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+                title="Saved Properties"
               >
-                <div className="w-5 h-5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center font-bold text-[10px]">
-                  {currentUser.name.charAt(0)}
-                </div>
-                <span className="hidden sm:inline max-w-[80px] truncate">{currentUser.name.split(' ')[0]}</span>
-                <ChevronDown className="w-3 h-3 opacity-70" />
+                <Heart className={`w-[18px] h-[18px] ${savedCount > 0 ? 'text-rose-500 fill-rose-500' : ''}`} />
+                {savedCount > 0 && (
+                  <span className="absolute top-1 right-1 w-4 h-4 bg-rose-500 text-white rounded-full text-[10px] font-bold flex items-center justify-center shadow-xs">
+                    {savedCount}
+                  </span>
+                )}
               </button>
 
-              <div className="absolute right-0 top-full mt-2 w-52 bg-slate-900 border border-slate-800 rounded-xl shadow-xl p-2 hidden group-hover:block z-50">
-                <div className="px-3 py-2 border-b border-slate-800 text-xs">
-                  <p className="font-semibold text-white truncate">{currentUser.name}</p>
-                  <p className="text-[11px] text-slate-400 truncate">{currentUser.email || currentUser.phone}</p>
-                </div>
+              {/* User Avatar + Profile Dropdown Menu */}
+              <div className="relative">
                 <button
-                  onClick={() => onNavigateRoute ? onNavigateRoute(currentUser.role === 'admin' ? '/admin-dashboard' : currentUser.role === 'agent' ? '/agent-dashboard' : '/dashboard') : onOpenAuth()}
-                  className="w-full text-left px-3 py-2 text-xs text-slate-200 hover:text-white hover:bg-slate-800 rounded-lg mt-1 flex items-center justify-between"
+                  type="button"
+                  onClick={() => setUserDropdownOpen(!userDropdownOpen)}
+                  className="flex items-center gap-2 p-1 sm:px-2 py-1 rounded-full hover:bg-slate-100 transition-colors cursor-pointer text-left"
                 >
-                  <span>My Dashboard</span>
-                  <span className="text-[10px] bg-blue-500/20 text-blue-300 px-1.5 py-0.5 rounded font-mono">Active</span>
+                  <div className="w-8 h-8 rounded-full overflow-hidden bg-amber-500 text-slate-950 font-bold flex items-center justify-center text-xs shrink-0 shadow-xs ring-1 ring-slate-200">
+                    {currentUser.name ? currentUser.name.charAt(0).toUpperCase() : 'U'}
+                  </div>
+
+                  <div className="hidden sm:flex flex-col leading-tight">
+                    <span className="text-xs font-bold text-slate-900 leading-none truncate max-w-[110px]">
+                      {currentUser.name}
+                    </span>
+                    <span className="text-[10px] text-slate-500 font-medium">
+                      {currentUser.role || 'Buyer'}
+                    </span>
+                  </div>
+
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden sm:block" />
                 </button>
-                <button
-                  onClick={() => onNavigateRoute ? onNavigateRoute('/dashboard/post-property') : onOpenListProperty()}
-                  className="w-full text-left px-3 py-2 text-xs text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg"
-                >
-                  Post Property
-                </button>
-                <button
-                  onClick={onLogout}
-                  className="w-full text-left px-3 py-2 text-xs text-rose-400 hover:bg-rose-500/10 rounded-lg flex items-center gap-1.5 mt-1 border-t border-slate-800/80 pt-2"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Sign Out</span>
-                </button>
+
+                {userDropdownOpen && (
+                  <div className="absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl border border-slate-200 shadow-xl p-2 z-50 animate-in fade-in">
+                    <div className="px-3 py-2 border-b border-slate-100 text-xs">
+                      <p className="font-bold text-slate-900 truncate">{currentUser.name}</p>
+                      <p className="text-[11px] text-slate-500 truncate">{currentUser.email || currentUser.phone}</p>
+                    </div>
+
+                    <div className="space-y-0.5 pt-1 text-xs font-medium">
+                      <button
+                        onClick={() => {
+                          setUserDropdownOpen(false);
+                          if (onNavigateRoute) onNavigateRoute(currentUser.role === 'admin' ? '/admin-dashboard' : currentUser.role === 'agent' ? '/agent-dashboard' : '/dashboard');
+                        }}
+                        className="w-full text-left px-3 py-2 text-slate-700 hover:text-slate-950 hover:bg-slate-50 rounded-lg flex items-center justify-between"
+                      >
+                        <span>My Dashboard</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setUserDropdownOpen(false);
+                          onOpenSaved();
+                        }}
+                        className="w-full text-left px-3 py-2 text-slate-700 hover:text-slate-950 hover:bg-slate-50 rounded-lg flex items-center justify-between"
+                      >
+                        <span>Saved Wishlist</span>
+                        <span className="text-[11px] text-slate-400 font-bold">{savedCount}</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setUserDropdownOpen(false);
+                          onOpenListProperty();
+                        }}
+                        className="w-full text-left px-3 py-2 text-slate-700 hover:text-slate-950 hover:bg-slate-50 rounded-lg"
+                      >
+                        Post Property Free
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setUserDropdownOpen(false);
+                          onOpenEmiCalculator();
+                        }}
+                        className="w-full text-left px-3 py-2 text-slate-700 hover:text-slate-950 hover:bg-slate-50 rounded-lg flex items-center gap-1.5"
+                      >
+                        <Calculator className="w-3.5 h-3.5 text-amber-500" />
+                        <span>EMI Calculator</span>
+                      </button>
+
+                      <button
+                        onClick={handleLogoutClick}
+                        className="w-full text-left px-3 py-2 text-xs text-rose-600 hover:bg-rose-50 rounded-lg flex items-center gap-1.5 mt-1 border-t border-slate-100 pt-2"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>Sign Out</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
+            </>
           ) : (
-            <button 
-              onClick={() => onNavigateRoute ? onNavigateRoute('/login') : onOpenAuth()}
-              className="flex items-center text-slate-200 hover:text-white transition-colors gap-1.5 cursor-pointer py-1 px-2.5 rounded-lg hover:bg-white/10 text-xs sm:text-sm font-medium"
+            /* Logged-Out State: Only Search & Person/Login SVG */
+            <button
+              type="button"
+              onClick={handleLoginClick}
+              className="w-9 h-9 rounded-full text-slate-700 hover:text-slate-950 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+              title="Sign In / Register"
             >
-              <User className="w-4 h-4" />
-              <span>Login</span>
+              <User className="w-[19px] h-[19px]" />
             </button>
           )}
 
-          {/* List Property CTA */}
-          <button 
-            onClick={() => onNavigateRoute ? onNavigateRoute('/dashboard/post-property') : onOpenListProperty()}
-            className="inline-flex items-center justify-center px-4 py-2 rounded-full font-medium text-white bg-blue-600 hover:bg-blue-500 shadow-md shadow-blue-600/30 transition-all transform active:scale-95 text-xs sm:text-sm cursor-pointer whitespace-nowrap"
+          {/* Mobile Menu Toggle Button */}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            className="lg:hidden p-1.5 text-slate-700 hover:text-slate-950 rounded-lg hover:bg-slate-100"
+            aria-label="Toggle Menu"
           >
-            <Plus className="w-4 h-4 mr-1 stroke-[3]" />
-            <span>List Property</span>
+            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
 
-          {/* Mobile menu toggle */}
-          <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="lg:hidden text-slate-200 hover:text-white p-1"
-            aria-label="Toggle Navigation"
-          >
-            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-          </button>
         </div>
 
       </div>
 
+      {/* Global Quick Search Popup Modal */}
+      {searchModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-start justify-center pt-24 px-4">
+          <div 
+            className="w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-slate-200 p-4 animate-in fade-in zoom-in-95"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Quick Property Search</span>
+              <button 
+                type="button" 
+                onClick={() => setSearchModalOpen(false)}
+                className="p-1 text-slate-400 hover:text-slate-700 rounded-md"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSearchSubmit} className="mt-3">
+              <div className="flex items-center gap-2 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5">
+                <Search className="w-4 h-4 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Search by city, locality, project, or BHK (e.g. Sector 57, 3 BHK)..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full text-xs font-medium text-slate-900 bg-transparent focus:outline-none"
+                  autoFocus
+                />
+                <button
+                  type="submit"
+                  className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold cursor-pointer shrink-0"
+                >
+                  Search
+                </button>
+              </div>
+            </form>
+
+            <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
+              <span className="text-[11px] text-slate-400">Popular:</span>
+              {['Sector 57, Gurgaon', 'DLF Phase 1', 'Bandra West, Mumbai', 'Whitefield, Bangalore'].map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery(tag);
+                    setSearchModalOpen(false);
+                    if (onNavigateRoute) onNavigateRoute('/rent', { location: tag.split(',')[0].toLowerCase() });
+                  }}
+                  className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium"
+                >
+                  {tag}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-slate-900/98 border-b border-slate-800 px-4 pt-3 pb-6 space-y-3 animate-in slide-in-from-top-4">
+        <div className="lg:hidden bg-white border-b border-slate-200 px-4 pt-3 pb-6 space-y-3 animate-in slide-in-from-top-4">
           <div className="grid grid-cols-2 gap-2 text-sm">
             {navItems.map((item) => (
               <button
                 key={item.label}
-                onClick={() => {
-                  handleItemClick(item);
-                  setMobileMenuOpen(false);
-                }}
-                className={`flex items-center justify-between p-2.5 rounded-lg border text-left text-xs font-semibold ${
-                  item.mode === activeMode 
-                    ? 'bg-blue-600 text-white border-blue-500' 
-                    : 'bg-slate-800/80 text-slate-200 border-slate-700/60'
+                onClick={() => handleNavClick(item)}
+                className={`flex items-center justify-between p-2.5 rounded-xl border text-left text-xs font-semibold transition-all ${
+                  (item.mode && activeMode === item.mode) ||
+                  (item.label === 'Insights' && window.location.pathname.startsWith('/insights'))
+                    ? 'bg-slate-900 text-white border-slate-900' 
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                 }`}
               >
                 <span>{item.label}</span>
-                <span className="text-[10px] text-amber-400">Explore</span>
+                <span className="text-[10px] opacity-70">→</span>
               </button>
             ))}
           </div>
 
-          <div className="pt-2 border-t border-slate-800 flex items-center justify-around text-xs text-slate-300">
+          <div className="pt-2 border-t border-slate-100 flex items-center justify-around text-xs text-slate-700">
             <button 
               onClick={() => { onOpenEmiCalculator(); setMobileMenuOpen(false); }}
-              className="flex items-center gap-1.5 py-1.5 px-3 rounded-md bg-slate-800 hover:bg-slate-700"
+              className="flex items-center gap-1.5 py-2 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium"
             >
-              <Calculator className="w-3.5 h-3.5 text-amber-400" />
+              <Calculator className="w-3.5 h-3.5 text-amber-500" />
               <span>EMI Calculator</span>
             </button>
-            <button 
-              onClick={() => { onOpenGuide('guide-1'); setMobileMenuOpen(false); }}
-              className="flex items-center gap-1.5 py-1.5 px-3 rounded-md bg-slate-800 hover:bg-slate-700"
-            >
-              <Compass className="w-3.5 h-3.5 text-blue-400" />
-              <span>City Guides</span>
-            </button>
+            
+            {currentUser ? (
+              <button 
+                onClick={handleLogoutClick}
+                className="flex items-center gap-1.5 py-2 px-3 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 font-medium"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sign Out</span>
+              </button>
+            ) : (
+              <button 
+                onClick={() => { setMobileMenuOpen(false); handleLoginClick(); }}
+                className="flex items-center gap-1.5 py-2 px-3 rounded-lg bg-slate-900 text-white font-medium"
+              >
+                <User className="w-3.5 h-3.5" />
+                <span>Sign In</span>
+              </button>
+            )}
           </div>
         </div>
       )}
+
     </header>
   );
 };
