@@ -10,9 +10,6 @@ import { RealEstateIntelligence } from './components/RealEstateIntelligence';
 import { PanoramicCta } from './components/PanoramicCta';
 import { Footer } from './components/Footer';
 
-import { PropertyDetailModal } from './components/PropertyDetailModal';
-import { BuilderProjectModal } from './components/BuilderProjectModal';
-import { CityDetailsModal } from './components/CityDetailsModal';
 import { EmiCalculatorModal } from './components/EmiCalculatorModal';
 import { ListPropertyModal } from './components/ListPropertyModal';
 import { SavedPropertiesDrawer } from './components/SavedPropertiesDrawer';
@@ -21,11 +18,22 @@ import { AuthModal } from './components/AuthModal';
 import { AboutModal } from './components/AboutModal';
 
 import { FEATURED_PROPERTIES, BUILDER_PROJECTS } from './data/properties';
-import { Property, BuilderProject, CitySpotlight, FilterState, PropertyMode } from './types';
+import { Property, BuilderProject, FilterState, PropertyMode } from './types';
 import { Check, Info } from 'lucide-react';
 import { useMarketplaceRouter } from './hooks/useMarketplaceRouter';
 import { MarketplaceListingPage } from './components/marketplace/MarketplaceListingPage';
 import { PropertyDetailPage } from './components/property-detail/PropertyDetailPage';
+import { ProjectDetailPage } from './components/project-detail/ProjectDetailPage';
+import { BuilderDetailPage } from './components/builder-detail/BuilderDetailPage';
+import { LocationDetailPage } from './components/location-detail/LocationDetailPage';
+import { AgentDetailPage } from './components/agent-detail/AgentDetailPage';
+import { UserLoginPage } from './components/auth/UserLoginPage';
+import { AgentLoginPage } from './components/auth/AgentLoginPage';
+import { AdminLoginPage } from './components/auth/AdminLoginPage';
+import { UserDashboardPage } from './components/dashboard/UserDashboardPage';
+import { AgentDashboardPage } from './components/dashboard/AgentDashboardPage';
+import { AdminDashboardPage } from './components/dashboard/AdminDashboardPage';
+import { InsightsMainPage } from './components/insights/InsightsMainPage';
 import { MARKETPLACE_PROPERTIES } from './data/marketplaceData';
 import { MarketplaceProperty, MarketplaceProject } from './types/marketplace';
 
@@ -67,6 +75,15 @@ export default function App() {
   const {
     route,
     propertySlug,
+    projectSlug,
+    builderSlug,
+    locationSlug,
+    agentSlug,
+    insightsCategory,
+    insightsArticleSlug,
+    dashboardSection,
+    agentSection,
+    adminSection,
     filterState: marketplaceFilterState,
     sortOption: marketplaceSortOption,
     viewMode: marketplaceViewMode,
@@ -127,11 +144,7 @@ export default function App() {
   const [filterState, setFilterState] = useState<FilterState>(initialFilters);
 
   // --- Modals State ---
-  const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
-  const [selectedProject, setSelectedProject] = useState<BuilderProject | null>(null);
-  const [selectedCityDetail, setSelectedCityDetail] = useState<CitySpotlight | null>(null);
   const [activeGuideId, setActiveGuideId] = useState<string | null>(null);
-
   const [isEmiModalOpen, setIsEmiModalOpen] = useState(false);
   const [isListModalOpen, setIsListModalOpen] = useState(false);
   const [isSavedDrawerOpen, setIsSavedDrawerOpen] = useState(false);
@@ -285,75 +298,15 @@ export default function App() {
     return properties.filter((p) => savedPropertyIds.includes(p.id));
   }, [properties, savedPropertyIds]);
 
-  // Convert MarketplaceProperty to standard Property for Detail Modal or route directly to detail page
+  // Convert MarketplaceProperty to route directly to detail page
   const handleSelectMarketplaceProperty = (mp: MarketplaceProperty) => {
-    if (mp.slug) {
-      navigateMarketplace(`/property/${mp.slug}`);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-
-    const formattedPrice = mp.listingType === 'rent'
-      ? `₹${mp.price.toLocaleString('en-IN')}/mo`
-      : mp.price >= 10000000 
-        ? `₹${(mp.price / 10000000).toFixed(2)} Cr`
-        : `₹${(mp.price / 100000).toFixed(2)} L`;
-
-    const converted: Property = {
-      id: mp.id,
-      title: mp.title,
-      location: `${mp.locality}, ${mp.location}`,
-      city: mp.city,
-      priceDisplay: formattedPrice,
-      numericPriceLakhs: mp.price / 100000,
-      price: mp.price,
-      area: `${mp.area} ${mp.areaUnit}`,
-      bhk: mp.bhk ? `${mp.bhk} BHK` : undefined,
-      baths: mp.bathrooms,
-      parking: mp.parking,
-      type: mp.propertyType as any,
-      status: mp.status as any,
-      mode: mp.listingType === 'rent' ? 'Rent' : mp.listingType === 'commercial' ? 'Commercial' : mp.listingType === 'land' ? 'Land' : 'Buy',
-      image: mp.images[0] || 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80',
-      gallery: mp.images,
-      galleryImages: mp.images,
-      featured: mp.featured,
-      isFeatured: mp.featured,
-      freehold: true,
-      gated: true,
-      description: mp.description,
-      amenities: mp.amenities,
-      builder: mp.builderName,
-      developer: mp.builderName,
-      possession: mp.possessionDate,
-      reraApproved: mp.reraApproved,
-      reraId: mp.reraId,
-      furnishing: mp.furnishing as any,
-    };
-    setSelectedProperty(converted);
+    navigateMarketplace(`/property/${mp.slug || mp.id}`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSelectMarketplaceProject = (mp: MarketplaceProject) => {
-    const converted: BuilderProject = {
-      id: mp.id,
-      name: mp.name,
-      builder: mp.builder,
-      location: mp.location,
-      city: mp.city,
-      priceRange: `₹${(mp.minPrice / 10000000).toFixed(1)} Cr – ₹${(mp.maxPrice / 10000000).toFixed(1)} Cr`,
-      configurations: mp.configurations.join(', '),
-      possession: mp.possession,
-      reraApproved: mp.reraApproved,
-      reraId: mp.reraId,
-      image: mp.image,
-      gallery: [mp.image],
-      description: mp.description,
-      totalTowers: `${mp.totalTowers} Towers`,
-      landArea: `${mp.totalUnits} Units`,
-      highlightPoints: mp.amenities,
-      reraNumber: mp.reraId
-    };
-    setSelectedProject(converted);
+    navigateMarketplace(`/projects/${mp.slug || mp.id}`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleToggleSaveMarketplaceItem = (item: MarketplaceProperty | MarketplaceProject) => {
@@ -376,9 +329,9 @@ export default function App() {
           navigateMarketplace(path);
         }}
         savedCount={savedPropertyIds.length}
-        onOpenSaved={() => setIsSavedDrawerOpen(true)}
-        onOpenListProperty={() => setIsListModalOpen(true)}
-        onOpenAuth={() => setIsAuthModalOpen(true)}
+        onOpenSaved={() => navigateMarketplace('/dashboard/favourites')}
+        onOpenListProperty={() => navigateMarketplace('/dashboard/new-property')}
+        onOpenAuth={() => navigateMarketplace('/login')}
         onOpenEmiCalculator={() => setIsEmiModalOpen(true)}
         onOpenGuide={(guideId) => setActiveGuideId(guideId)}
         currentUser={currentUser}
@@ -394,7 +347,7 @@ export default function App() {
         onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
       />
 
-      {/* Main Page: Property Detail Page, Marketplace Listing Page, or Home Page */}
+      {/* Main View Router */}
       {route === 'property' ? (
         <PropertyDetailPage
           slug={propertySlug}
@@ -407,6 +360,109 @@ export default function App() {
           onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
           onOpenEmiCalculator={() => setIsEmiModalOpen(true)}
           onQuickViewProperty={handleSelectMarketplaceProperty}
+        />
+      ) : route === 'project-detail' ? (
+        <ProjectDetailPage
+          slug={projectSlug}
+          onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+          onNavigateHome={() => {
+            navigateHome();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      ) : route === 'builder-detail' ? (
+        <BuilderDetailPage
+          slug={builderSlug}
+          onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+          onNavigateHome={() => {
+            navigateHome();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      ) : route === 'location-detail' ? (
+        <LocationDetailPage
+          slug={locationSlug}
+          onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+          onNavigateHome={() => {
+            navigateHome();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      ) : route === 'agent-detail' ? (
+        <AgentDetailPage
+          slug={agentSlug}
+          onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+          onNavigateHome={() => {
+            navigateHome();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      ) : route === 'login' ? (
+        <UserLoginPage
+          onLoginSuccess={(u) => {
+            setCurrentUser(u);
+            showToast(`Welcome back, ${u.name}!`);
+          }}
+          onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+        />
+      ) : route === 'agent-login' ? (
+        <AgentLoginPage
+          onLoginSuccess={(u) => {
+            setCurrentUser(u);
+            showToast(`Welcome back, ${u.name}!`);
+          }}
+          onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+        />
+      ) : route === 'admin' ? (
+        <AdminLoginPage
+          onAdminLoginSuccess={(u) => {
+            setCurrentUser(u);
+            showToast('Admin access authorized.');
+          }}
+          onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+        />
+      ) : route === 'dashboard' ? (
+        <UserDashboardPage
+          currentUser={currentUser}
+          savedPropertyIds={savedPropertyIds}
+          onToggleSaveProperty={handleToggleSaveMarketplaceItem}
+          onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+          onLogout={() => {
+            setCurrentUser(null);
+            showToast('Signed out successfully');
+          }}
+          onOpenListProperty={() => setIsListModalOpen(true)}
+          section={dashboardSection}
+        />
+      ) : route === 'agent-dashboard' ? (
+        <AgentDashboardPage
+          currentUser={currentUser}
+          onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+          onLogout={() => {
+            setCurrentUser(null);
+            showToast('Signed out successfully');
+          }}
+          onOpenListProperty={() => setIsListModalOpen(true)}
+          section={agentSection}
+        />
+      ) : route === 'admin-dashboard' ? (
+        <AdminDashboardPage
+          currentUser={currentUser}
+          onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+          onLogout={() => {
+            setCurrentUser(null);
+            showToast('Signed out successfully');
+          }}
+          section={adminSection}
+        />
+      ) : route === 'insights' ? (
+        <InsightsMainPage
+          initialCategory={insightsCategory}
+          articleSlug={insightsArticleSlug}
+          onNavigateRoute={(path, params) => {
+            navigateMarketplace(path as any, params);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
         />
       ) : route !== 'home' ? (
         <MarketplaceListingPage
@@ -428,7 +484,7 @@ export default function App() {
           }}
         />
       ) : (
-        /* Original Home Page (Unmodified) */
+        /* Original Home Page */
         <main className="flex-1">
           
           {/* 1. Hero Section with Rotating Cinematic Slides & Search Bar */}
@@ -439,7 +495,16 @@ export default function App() {
           />
 
           {/* 2. Explore Categories (What Are You Looking For?) */}
-          <ExploreCategories onSelectCategory={handleCategorySelect} />
+          <ExploreCategories 
+            onSelectCategory={(mode, categoryName) => {
+              if (categoryName?.includes('Investment')) {
+                navigateMarketplace('/insights/investment-guide');
+              } else {
+                navigateMarketplace(`/${mode.toLowerCase()}` as any);
+              }
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }} 
+          />
 
           {/* 3. Featured Properties (Handpicked for You) */}
           <FeaturedProperties
@@ -450,22 +515,28 @@ export default function App() {
               const match = MARKETPLACE_PROPERTIES.find(
                 (mp) => mp.id === prop.id || mp.title.toLowerCase() === prop.title.toLowerCase()
               );
-              if (match && match.slug) {
-                navigateMarketplace(`/property/${match.slug}`);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              } else {
-                setSelectedProperty(prop);
-              }
+              const slug = match?.slug || prop.id;
+              navigateMarketplace(`/property/${slug}`);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             filterState={filterState}
             onResetFilters={handleResetFilters}
-            onViewAllClick={handleResetFilters}
+            onViewAllClick={() => {
+              navigateMarketplace('/buy');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
           />
 
           {/* 4. Explore India (Interactive Map & City Spotlight) */}
           <ExploreIndia
-            onSelectCityFilter={handleSelectCityFilter}
-            onOpenCityDetail={(city) => setSelectedCityDetail(city)}
+            onSelectCityFilter={(cityName) => {
+              navigateMarketplace(`/locations/${cityName.toLowerCase()}`);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenCityDetail={(city) => {
+              navigateMarketplace(`/locations/${city.name.toLowerCase()}`);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
           />
 
           {/* 5. Premium Projects by Top Builders */}
@@ -473,19 +544,37 @@ export default function App() {
             projects={BUILDER_PROJECTS}
             savedProjectIds={savedProjectIds}
             onToggleSaveProject={handleToggleSaveProject}
-            onSelectProject={(proj) => setSelectedProject(proj)}
+            onSelectProject={(proj) => {
+              const slug = proj.id === 'proj-1' ? 'the-camellias-dlf-phase-5' :
+                proj.id === 'proj-2' ? 'godrej-aristocrat-sector-49' :
+                proj.id === 'proj-3' ? 'lodha-altamount-altamount-road' :
+                'sobha-neopolis-panathur';
+              navigateMarketplace(`/projects/${slug}`);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             onViewAllProjects={() => {
-              handleSelectMode('Projects');
-              const el = document.getElementById('featured-properties-section');
-              if (el) el.scrollIntoView({ behavior: 'smooth' });
+              navigateMarketplace('/projects');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
           />
 
           {/* 6. Top Builders & Developers (DLF, Godrej, Lodha, etc.) */}
-          <TopBuilders onSelectBuilder={handleSelectBuilder} />
+          <TopBuilders 
+            onSelectBuilder={(builderName) => {
+              const slug = builderName.toLowerCase().replace(/\s+/g, '-');
+              navigateMarketplace(`/builders/${slug}`);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }} 
+          />
 
           {/* 7. Real Estate Intelligence (Insights for Smarter Decisions) */}
-          <RealEstateIntelligence onOpenGuide={(guideId) => setActiveGuideId(guideId)} />
+          <RealEstateIntelligence 
+            onOpenGuide={(guideId) => setActiveGuideId(guideId)}
+            onNavigateRoute={(path) => {
+              navigateMarketplace(path as any);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
 
           {/* 8. Panoramic Cityscape Call-to-Action */}
           <PanoramicCta onExploreClick={handleExecuteSearch} />
@@ -501,7 +590,7 @@ export default function App() {
           navigateMarketplace(path);
         }}
         onSelectCity={(cityName) => {
-          navigateMarketplace('/buy', { location: cityName.toLowerCase() });
+          navigateMarketplace(`/locations/${cityName.toLowerCase()}`);
         }}
         onOpenEmiCalculator={() => setIsEmiModalOpen(true)}
         onOpenGuide={(guideId) => setActiveGuideId(guideId)}
@@ -509,41 +598,7 @@ export default function App() {
         onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
       />
 
-      {/* --- Interactive Modals & Drawers --- */}
-
-      {/* Property Details Modal */}
-      <PropertyDetailModal
-        property={selectedProperty}
-        onClose={() => setSelectedProperty(null)}
-        isSaved={selectedProperty ? savedPropertyIds.includes(selectedProperty.id) : false}
-        onToggleSave={handleToggleSaveProperty}
-        onOpenFullPage={(prop) => {
-          const match = MARKETPLACE_PROPERTIES.find(
-            (mp) => mp.id === prop.id || mp.title.toLowerCase() === prop.title.toLowerCase()
-          );
-          if (match && match.slug) {
-            navigateMarketplace(`/property/${match.slug}`);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }
-        }}
-      />
-
-      {/* Builder Project Modal */}
-      <BuilderProjectModal
-        project={selectedProject}
-        onClose={() => setSelectedProject(null)}
-        onSelectPropertyFilter={(projName) => {
-          handleSelectBuilder(projName);
-          setSelectedProject(null);
-        }}
-      />
-
-      {/* City Deep-Dive Modal */}
-      <CityDetailsModal
-        city={selectedCityDetail}
-        onClose={() => setSelectedCityDetail(null)}
-        onExploreProperties={handleSelectCityFilter}
-      />
+      {/* --- Global Interactive Drawers & Utility Modals --- */}
 
       {/* Home Loan EMI Calculator Modal */}
       <EmiCalculatorModal
@@ -564,7 +619,14 @@ export default function App() {
         onClose={() => setIsSavedDrawerOpen(false)}
         savedProperties={savedPropertiesList}
         onRemoveSaved={handleToggleSaveProperty}
-        onSelectProperty={(prop) => setSelectedProperty(prop)}
+        onSelectProperty={(prop) => {
+          const match = MARKETPLACE_PROPERTIES.find(
+            (mp) => mp.id === prop.id || mp.title.toLowerCase() === prop.title.toLowerCase()
+          );
+          navigateMarketplace(`/property/${match?.slug || prop.id}`);
+          setIsSavedDrawerOpen(false);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
         onClearAll={() => {
           setSavedPropertyIds([]);
           showToast('Wishlist cleared');
@@ -575,10 +637,13 @@ export default function App() {
       <GuideModal
         guideId={activeGuideId}
         onClose={() => setActiveGuideId(null)}
-        onExploreLocality={(loc) => handleSelectCityFilter(loc)}
+        onExploreLocality={(loc) => {
+          navigateMarketplace(`/locations/${loc.toLowerCase()}`);
+          setActiveGuideId(null);
+        }}
       />
 
-      {/* Auth Modal */}
+      {/* Auth Modal Fallback */}
       <AuthModal
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}

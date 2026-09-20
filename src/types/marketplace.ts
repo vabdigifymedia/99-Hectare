@@ -1,6 +1,24 @@
 import { PropertyMode } from '../types';
 
-export type MarketplaceRoute = 'home' | 'buy' | 'rent' | 'projects' | 'commercial' | 'land' | 'property';
+export type MarketplaceRoute = 
+  | 'home' 
+  | 'buy' 
+  | 'rent' 
+  | 'projects' 
+  | 'commercial' 
+  | 'land' 
+  | 'property' 
+  | 'insights'
+  | 'project-detail'
+  | 'builder-detail'
+  | 'location-detail'
+  | 'agent-detail'
+  | 'login'
+  | 'agent-login'
+  | 'admin'
+  | 'dashboard'
+  | 'agent-dashboard'
+  | 'admin-dashboard';
 
 export type CommercialType = 'Office' | 'Shop' | 'Showroom' | 'Warehouse' | 'Industrial' | 'Commercial Building' | 'SCO Plot';
 export type LandType = 'Residential Plot' | 'Agricultural Land' | 'Commercial Land' | 'Farmhouse Plot' | 'Industrial Land';

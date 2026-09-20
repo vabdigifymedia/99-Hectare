@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { MarketplaceRoute, MarketplaceFilterState, ViewMode, SortOption } from '../types/marketplace';
+import { CATEGORY_SLUG_MAP, getInsightBySlug } from '../data/insights';
 
 export interface RouterState {
   currentPath: string;
@@ -12,6 +13,20 @@ export interface RouterState {
 export function parseRouteFromPath(pathname: string): MarketplaceRoute {
   const clean = pathname.toLowerCase().replace(/^\/+|\/+$/g, '');
   if (clean.startsWith('property/') || clean === 'property') return 'property';
+  if (clean.startsWith('insights') || clean === 'insights') return 'insights';
+  if (clean.startsWith('projects/') && clean !== 'projects') return 'project-detail';
+  if (clean.startsWith('builders/') || clean === 'builders') return 'builder-detail';
+  if (clean.startsWith('locations/') || clean === 'locations') return 'location-detail';
+  if (clean.startsWith('agents/') || clean === 'agents') return 'agent-detail';
+  
+  if (clean === 'login') return 'login';
+  if (clean === 'agent/login' || clean === 'agent-login') return 'agent-login';
+  if (clean === 'admin/login') return 'admin';
+
+  if (clean.startsWith('agent/') || clean.startsWith('agent-') || clean === 'agent') return 'agent-dashboard';
+  if (clean.startsWith('admin/') || clean.startsWith('admin-') || clean === 'admin') return 'admin-dashboard';
+  if (clean.startsWith('dashboard') || clean.startsWith('profile') || clean === 'post-property' || clean === 'list-property') return 'dashboard';
+
   if (clean === 'buy') return 'buy';
   if (clean === 'rent') return 'rent';
   if (clean === 'projects') return 'projects';
@@ -20,9 +35,96 @@ export function parseRouteFromPath(pathname: string): MarketplaceRoute {
   return 'home';
 }
 
+export function parseDashboardSection(pathname: string): string {
+  const clean = pathname.toLowerCase().replace(/^\/+|\/+$/g, '');
+  if (clean === 'post-property' || clean === 'list-property') return 'post-property';
+  const parts = clean.split('/');
+  if (parts[0] === 'dashboard' && parts[1]) {
+    return parts[1];
+  }
+  if (parts[0] === 'profile') return 'profile';
+  return 'overview';
+}
+
+export function parseAgentSection(pathname: string): string {
+  const clean = pathname.toLowerCase().replace(/^\/+|\/+$/g, '');
+  const parts = clean.split('/');
+  if (parts[0] === 'agent' && parts[1] && parts[1] !== 'dashboard') {
+    return parts[1];
+  }
+  return 'overview';
+}
+
+export function parseAdminSection(pathname: string): string {
+  const clean = pathname.toLowerCase().replace(/^\/+|\/+$/g, '');
+  const parts = clean.split('/');
+  if (parts[0] === 'admin' && parts[1] && parts[1] !== 'dashboard') {
+    return parts[1];
+  }
+  return 'overview';
+}
+
 export function parsePropertySlug(pathname: string): string | null {
   const match = pathname.match(/^\/?property\/([^/?#]+)/i);
   return match ? decodeURIComponent(match[1]) : null;
+}
+
+export function parseProjectSlug(pathname: string): string | null {
+  const match = pathname.match(/^\/?projects\/([^/?#]+)/i);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+export function parseBuilderSlug(pathname: string): string | null {
+  const match = pathname.match(/^\/?builders\/([^/?#]+)/i);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+export function parseLocationSlug(pathname: string): string | null {
+  const match = pathname.match(/^\/?locations\/([^/?#]+)/i);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+export function parseAgentSlug(pathname: string): string | null {
+  const match = pathname.match(/^\/?agents\/([^/?#]+)/i);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+export function parseInsightsInfo(pathname: string, search: string): {
+  category: string | null;
+  articleSlug: string | null;
+} {
+  const clean = pathname.toLowerCase().replace(/^\/+|\/+$/g, '');
+  if (!clean.startsWith('insights')) return { category: null, articleSlug: null };
+
+  // 1. Check if format is /insights/articles/[slug]
+  const articleMatch = pathname.match(/^\/?insights\/articles\/([^/?#]+)/i);
+  if (articleMatch) {
+    return { category: 'Articles', articleSlug: decodeURIComponent(articleMatch[1]) };
+  }
+
+  const parts = clean.split('/');
+  // If format is /insights/news, /insights/market-trends, /insights/buying-guide, etc.
+  if (parts.length >= 2) {
+    const sub = parts[1];
+    if (CATEGORY_SLUG_MAP[sub]) {
+      return { category: CATEGORY_SLUG_MAP[sub], articleSlug: null };
+    }
+    // If second segment matches an article slug directly
+    const foundArticle = getInsightBySlug(sub);
+    if (foundArticle) {
+      return { category: foundArticle.category, articleSlug: foundArticle.slug };
+    }
+  }
+
+  // 2. Query param ?category=...
+  const params = new URLSearchParams(search);
+  const catParam = params.get('category');
+  if (catParam) {
+    const mapped = CATEGORY_SLUG_MAP[catParam.toLowerCase()] || catParam;
+    return { category: mapped, articleSlug: null };
+  }
+
+  return { category: null, articleSlug: null };
 }
 
 export function parseFiltersFromUrl(route: MarketplaceRoute, search: string): MarketplaceFilterState {
@@ -261,18 +363,37 @@ export function useMarketplaceRouter() {
   }, [route]);
 
   const propertySlug = parsePropertySlug(currentPath);
+  const projectSlug = parseProjectSlug(currentPath);
+  const builderSlug = parseBuilderSlug(currentPath);
+  const locationSlug = parseLocationSlug(currentPath);
+  const agentSlug = parseAgentSlug(currentPath);
+  const insightsInfo = parseInsightsInfo(currentPath, currentSearch);
+  const dashboardSection = parseDashboardSection(currentPath);
+  const agentSection = parseAgentSection(currentPath);
+  const adminSection = parseAdminSection(currentPath);
 
   return {
     currentPath,
     currentSearch,
     route,
     propertySlug,
+    projectSlug,
+    builderSlug,
+    locationSlug,
+    agentSlug,
+    insightsCategory: insightsInfo.category,
+    insightsArticleSlug: insightsInfo.articleSlug,
+    dashboardSection,
+    agentSection,
+    adminSection,
     filterState,
     sortOption,
     viewMode,
     navigate,
     navigateTo: navigate,
     navigateToProperty: (slug: string) => navigate(`/property/${slug}`),
+    navigateToInsights: (categorySlug?: string) => navigate(categorySlug ? `/insights/${categorySlug}` : '/insights'),
+    navigateToArticle: (slug: string) => navigate(`/insights/articles/${slug}`),
     navigateHome: () => navigate('/'),
     updateFilters,
     changeSort,

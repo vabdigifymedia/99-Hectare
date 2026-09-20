@@ -124,17 +124,26 @@ export const Footer: React.FC<FooterProps> = ({
             <h4 className="text-xs font-semibold text-white uppercase tracking-wider mb-3">Resources</h4>
             <ul className="space-y-2 text-xs">
               <li>
-                <button onClick={() => onOpenGuide('guide-1')} className="hover:text-amber-400 transition text-left cursor-pointer">
+                <button 
+                  onClick={() => onNavigateRoute ? onNavigateRoute('/insights') : onOpenGuide('guide-1')} 
+                  className="hover:text-amber-400 transition text-left cursor-pointer"
+                >
                   Insights
                 </button>
               </li>
               <li>
-                <button onClick={() => onOpenGuide('guide-2')} className="hover:text-amber-400 transition text-left cursor-pointer">
+                <button 
+                  onClick={() => onNavigateRoute ? onNavigateRoute('/insights/buying-guide') : onOpenGuide('guide-2')} 
+                  className="hover:text-amber-400 transition text-left cursor-pointer"
+                >
                   Guides
                 </button>
               </li>
               <li>
-                <button onClick={() => onOpenGuide('guide-3')} className="hover:text-amber-400 transition text-left cursor-pointer">
+                <button 
+                  onClick={() => onNavigateRoute ? onNavigateRoute('/insights/price-trends') : onOpenGuide('guide-3')} 
+                  className="hover:text-amber-400 transition text-left cursor-pointer"
+                >
                   Price Trends
                 </button>
               </li>
@@ -148,31 +157,40 @@ export const Footer: React.FC<FooterProps> = ({
 
           {/* Company Links */}
           <div>
-            <h4 className="text-xs font-semibold text-white uppercase tracking-wider mb-3">Company</h4>
+            <h4 className="text-xs font-semibold text-white uppercase tracking-wider mb-3">Portals & Company</h4>
             <ul className="space-y-2 text-xs">
               <li>
-                <button onClick={onOpenAbout} className="hover:text-amber-400 transition text-left cursor-pointer">
-                  About
+                <button 
+                  onClick={() => onNavigateRoute ? onNavigateRoute('/login') : onOpenAbout()} 
+                  className="hover:text-amber-400 transition text-left cursor-pointer"
+                >
+                  User Login
+                </button>
+              </li>
+              <li>
+                <button 
+                  onClick={() => onNavigateRoute ? onNavigateRoute('/agent/login') : onOpenAbout()} 
+                  className="hover:text-amber-400 transition text-left cursor-pointer text-blue-400 font-semibold"
+                >
+                  Agent Portal
+                </button>
+              </li>
+              <li>
+                <button 
+                  onClick={() => onNavigateRoute ? onNavigateRoute('/admin') : onOpenAbout()} 
+                  className="hover:text-amber-400 transition text-left cursor-pointer text-amber-400 font-semibold"
+                >
+                  Admin Portal
                 </button>
               </li>
               <li>
                 <button onClick={onOpenAbout} className="hover:text-amber-400 transition text-left cursor-pointer">
-                  Contact
+                  About 99 Hectares
                 </button>
               </li>
               <li>
                 <button onClick={onOpenAbout} className="hover:text-amber-400 transition text-left cursor-pointer">
-                  Help
-                </button>
-              </li>
-              <li>
-                <button onClick={onOpenAbout} className="hover:text-amber-400 transition text-left cursor-pointer">
-                  Terms
-                </button>
-              </li>
-              <li>
-                <button onClick={onOpenAbout} className="hover:text-amber-400 transition text-left cursor-pointer">
-                  Privacy
+                  Terms &amp; Privacy
                 </button>
               </li>
             </ul>

@@ -89,3 +89,11 @@ export interface LocalityGuide {
   highlights?: string[];
   image?: string;
 }
+
+export interface AuthUser {
+  name: string;
+  email?: string;
+  phone?: string;
+  role?: 'user' | 'agent' | 'admin';
+  agency?: string;
+}

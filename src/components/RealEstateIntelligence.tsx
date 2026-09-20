@@ -3,27 +3,31 @@ import { Map, BookOpen, Home, ChevronRight, ArrowRight } from 'lucide-react';
 
 interface RealEstateIntelligenceProps {
   onOpenGuide: (guideId: string) => void;
+  onNavigateRoute?: (path: string) => void;
 }
 
-export const RealEstateIntelligence: React.FC<RealEstateIntelligenceProps> = ({ onOpenGuide }) => {
+export const RealEstateIntelligence: React.FC<RealEstateIntelligenceProps> = ({ onOpenGuide, onNavigateRoute }) => {
   const guides = [
     {
       id: 'guide-1',
       title: 'Locality Guides',
       desc: 'Explore neighbourhoods & amenities',
       icon: <Map className="w-5 h-5 text-blue-600" />,
+      path: '/insights/locality-guides'
     },
     {
       id: 'guide-2',
       title: 'Buying Guide',
       desc: 'Make informed investment decisions',
       icon: <BookOpen className="w-5 h-5 text-blue-600" />,
+      path: '/insights/buying-guide'
     },
     {
       id: 'guide-3',
       title: 'Property Investment',
       desc: 'Step-by-step home buying guide',
       icon: <Home className="w-5 h-5 text-blue-600" />,
+      path: '/insights/investment-guide'
     },
   ];
 
@@ -45,7 +49,7 @@ export const RealEstateIntelligence: React.FC<RealEstateIntelligenceProps> = ({ 
             </div>
           </div>
           <button 
-            onClick={() => onOpenGuide('guide-1')}
+            onClick={() => onNavigateRoute ? onNavigateRoute('/insights') : onOpenGuide('guide-1')}
             className="inline-flex items-center text-xs font-semibold text-blue-600 hover:text-blue-700 group transition cursor-pointer"
           >
             <span>View All Insights</span>
@@ -58,7 +62,13 @@ export const RealEstateIntelligence: React.FC<RealEstateIntelligenceProps> = ({ 
           {guides.map((item) => (
             <div
               key={item.id}
-              onClick={() => onOpenGuide(item.id)}
+              onClick={() => {
+                if (onNavigateRoute && item.path) {
+                  onNavigateRoute(item.path);
+                } else {
+                  onOpenGuide(item.id);
+                }
+              }}
               className="p-5 bg-white rounded-xl border border-slate-200/80 shadow-sm hover:shadow-md transition flex items-center space-x-4 group cursor-pointer"
             >
               <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg flex-shrink-0 group-hover:bg-blue-600 group-hover:text-white transition">
