@@ -26,6 +26,7 @@ interface HeaderProps {
   currentUser: { name: string; email: string; phone?: string } | null;
   onLogout: () => void;
   onNavigateHome: () => void;
+  onNavigateRoute?: (path: string, params?: Record<string, string>) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -40,6 +41,7 @@ export const Header: React.FC<HeaderProps> = ({
   currentUser,
   onLogout,
   onNavigateHome,
+  onNavigateRoute,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
@@ -48,53 +50,92 @@ export const Header: React.FC<HeaderProps> = ({
     { 
       label: 'Buy', 
       mode: 'Buy' as PropertyMode,
-      subItems: ['Apartments in Gurgaon', 'Villas in Bangalore', 'Sea-Facing Homes Mumbai', 'Ready to Move Flasts']
+      path: '/buy',
+      subItems: [
+        { label: 'Apartments in Gurgaon', path: '/buy', params: { location: 'gurgaon', propertyType: 'apartment' } },
+        { label: 'Villas in Bangalore', path: '/buy', params: { location: 'bangalore', propertyType: 'villa' } },
+        { label: 'Sea-Facing Homes Mumbai', path: '/buy', params: { location: 'mumbai' } },
+        { label: 'Ready to Move Flats', path: '/buy', params: { status: 'ready-to-move' } }
+      ]
     },
     { 
       label: 'Rent', 
       mode: 'Rent' as PropertyMode,
-      subItems: ['Furnished Rentals', 'Studio Apartments', 'Corporate Leases', 'Pet-Friendly Homes']
+      path: '/rent',
+      subItems: [
+        { label: 'Furnished Rentals', path: '/rent', params: { furnishing: 'furnished' } },
+        { label: 'Studio Apartments', path: '/rent', params: { propertyType: 'studio' } },
+        { label: 'Corporate Leases', path: '/rent', params: { category: 'commercial' } },
+        { label: 'Pet-Friendly Homes', path: '/rent', params: { amenities: 'pet friendly' } }
+      ]
     },
     { 
       label: 'Projects', 
       mode: 'Projects' as PropertyMode,
-      subItems: ['New Launches 2026', 'Luxury Golf Estates', 'RERA Approved Projects', 'Top 10 Builders']
+      path: '/projects',
+      subItems: [
+        { label: 'New Launches 2026', path: '/projects', params: { status: 'new-launch' } },
+        { label: 'Luxury Golf Estates', path: '/projects', params: { query: 'golf' } },
+        { label: 'RERA Approved Projects', path: '/projects', params: { rera: 'true' } },
+        { label: 'Top 10 Builders', path: '/projects', params: {} }
+      ]
     },
     { 
       label: 'Commercial', 
       mode: 'Commercial' as PropertyMode,
-      subItems: ['Grade-A Office Spaces', 'SCO Commercial Plots', 'Retail High Streets', 'Pre-Leased Assets']
+      path: '/commercial',
+      subItems: [
+        { label: 'Grade-A Office Spaces', path: '/commercial', params: { type: 'office' } },
+        { label: 'SCO Commercial Plots', path: '/commercial', params: { type: 'shop' } },
+        { label: 'Retail High Streets', path: '/commercial', params: { type: 'showroom' } },
+        { label: 'Pre-Leased Assets', path: '/commercial', params: {} }
+      ]
     },
     { 
       label: 'Land', 
       mode: 'Land' as PropertyMode,
-      subItems: ['Freehold Plots', 'Gated Farmhouses', 'Industrial Land', 'Highway Express Parcels']
+      path: '/land',
+      subItems: [
+        { label: 'Freehold Plots', path: '/land', params: { type: 'plot' } },
+        { label: 'Gated Farmhouses', path: '/land', params: { type: 'plot' } },
+        { label: 'Industrial Land', path: '/land', params: { type: 'commercial land' } },
+        { label: 'Highway Express Parcels', path: '/land', params: {} }
+      ]
     },
     { 
       label: 'Insights', 
       mode: null,
-      subItems: ['Locality Guides', 'EMI Calculator', 'Buyer Checklist', 'Price Trends 2026']
+      path: null,
+      subItems: [
+        { label: 'Locality Guides', action: 'guide-1' },
+        { label: 'EMI Calculator', action: 'emi' },
+        { label: 'Buyer Checklist', action: 'guide-2' },
+        { label: 'Price Trends 2026', action: 'guide-3' }
+      ]
     },
   ];
 
-  const handleSubItemClick = (label: string, sub: string) => {
+  const handleItemClick = (item: typeof navItems[0]) => {
+    if (onNavigateRoute && item.path) {
+      onNavigateRoute(item.path);
+    } else if (item.mode) {
+      onSelectMode(item.mode);
+      const el = document.getElementById('featured-properties-section');
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
+  const handleSubItemClick = (sub: any) => {
     setActiveDropdown(null);
     setMobileMenuOpen(false);
 
-    if (sub === 'EMI Calculator') {
+    if (sub.action === 'emi') {
       onOpenEmiCalculator();
-    } else if (sub === 'Locality Guides') {
-      onOpenGuide('guide-1');
-    } else if (sub === 'Buyer Checklist') {
-      onOpenGuide('guide-2');
-    } else if (sub === 'Price Trends 2026') {
-      onOpenGuide('guide-3');
+    } else if (sub.action && sub.action.startsWith('guide')) {
+      onOpenGuide(sub.action);
+    } else if (sub.path && onNavigateRoute) {
+      onNavigateRoute(sub.path, sub.params);
     } else {
-      const matchedItem = navItems.find(item => item.label === label);
-      if (matchedItem && matchedItem.mode) {
-        onSelectMode(matchedItem.mode);
-      }
-      // Scroll smoothly to properties
       const el = document.getElementById('featured-properties-section');
       if (el) el.scrollIntoView({ behavior: 'smooth' });
     }
@@ -130,13 +171,7 @@ export const Header: React.FC<HeaderProps> = ({
               onMouseLeave={() => setActiveDropdown(null)}
             >
               <button
-                onClick={() => {
-                  if (item.mode) {
-                    onSelectMode(item.mode);
-                    const el = document.getElementById('featured-properties-section');
-                    if (el) el.scrollIntoView({ behavior: 'smooth' });
-                  }
-                }}
+                onClick={() => handleItemClick(item)}
                 className={`hover:text-amber-400 transition-colors flex items-center gap-1.5 py-2 cursor-pointer ${
                   item.mode === activeMode ? 'text-amber-400 font-semibold' : ''
                 }`}
@@ -153,11 +188,11 @@ export const Header: React.FC<HeaderProps> = ({
                   </div>
                   {item.subItems.map((sub) => (
                     <button
-                      key={sub}
-                      onClick={() => handleSubItemClick(item.label, sub)}
+                      key={sub.label}
+                      onClick={() => handleSubItemClick(sub)}
                       className="w-full text-left px-3 py-2 text-xs text-slate-200 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors flex items-center justify-between group"
                     >
-                      <span>{sub}</span>
+                      <span>{sub.label}</span>
                       <span className="text-amber-400 opacity-0 group-hover:opacity-100 text-[11px] transition-opacity">→</span>
                     </button>
                   ))}
@@ -257,10 +292,8 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 key={item.label}
                 onClick={() => {
-                  if (item.mode) onSelectMode(item.mode);
+                  handleItemClick(item);
                   setMobileMenuOpen(false);
-                  const el = document.getElementById('featured-properties-section');
-                  if (el) el.scrollIntoView({ behavior: 'smooth' });
                 }}
                 className={`flex items-center justify-between p-2.5 rounded-lg border text-left text-xs font-semibold ${
                   item.mode === activeMode 

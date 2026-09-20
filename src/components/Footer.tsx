@@ -7,6 +7,7 @@ interface FooterProps {
   onOpenEmiCalculator: () => void;
   onOpenGuide: (guideId: string) => void;
   onOpenAbout: () => void;
+  onNavigateRoute?: (path: string, params?: Record<string, string>) => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({
@@ -15,7 +16,24 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenEmiCalculator,
   onOpenGuide,
   onOpenAbout,
+  onNavigateRoute,
 }) => {
+  const handleModeClick = (mode: PropertyMode, path: string) => {
+    if (onNavigateRoute) {
+      onNavigateRoute(path);
+    } else {
+      onSelectMode(mode);
+    }
+  };
+
+  const handleCityClick = (cityName: string) => {
+    if (onNavigateRoute) {
+      onNavigateRoute('/buy', { location: cityName.toLowerCase() });
+    } else {
+      onSelectCity(cityName);
+    }
+  };
+
   return (
     <footer className="bg-[#050b17] text-slate-400 pt-16 pb-12 border-t border-slate-800" data-purpose="site-footer">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -42,27 +60,27 @@ export const Footer: React.FC<FooterProps> = ({
             <h4 className="text-xs font-semibold text-white uppercase tracking-wider mb-3">Explore</h4>
             <ul className="space-y-2 text-xs">
               <li>
-                <button onClick={() => onSelectMode('Buy')} className="hover:text-amber-400 transition text-left cursor-pointer">
+                <button onClick={() => handleModeClick('Buy', '/buy')} className="hover:text-amber-400 transition text-left cursor-pointer">
                   Buy
                 </button>
               </li>
               <li>
-                <button onClick={() => onSelectMode('Rent')} className="hover:text-amber-400 transition text-left cursor-pointer">
+                <button onClick={() => handleModeClick('Rent', '/rent')} className="hover:text-amber-400 transition text-left cursor-pointer">
                   Rent
                 </button>
               </li>
               <li>
-                <button onClick={() => onSelectMode('Projects')} className="hover:text-amber-400 transition text-left cursor-pointer">
+                <button onClick={() => handleModeClick('Projects', '/projects')} className="hover:text-amber-400 transition text-left cursor-pointer">
                   Projects
                 </button>
               </li>
               <li>
-                <button onClick={() => onSelectMode('Commercial')} className="hover:text-amber-400 transition text-left cursor-pointer">
+                <button onClick={() => handleModeClick('Commercial', '/commercial')} className="hover:text-amber-400 transition text-left cursor-pointer">
                   Commercial
                 </button>
               </li>
               <li>
-                <button onClick={() => onSelectMode('Land')} className="hover:text-amber-400 transition text-left cursor-pointer">
+                <button onClick={() => handleModeClick('Land', '/land')} className="hover:text-amber-400 transition text-left cursor-pointer">
                   Land
                 </button>
               </li>
@@ -74,27 +92,27 @@ export const Footer: React.FC<FooterProps> = ({
             <h4 className="text-xs font-semibold text-white uppercase tracking-wider mb-3">Locations</h4>
             <ul className="space-y-2 text-xs">
               <li>
-                <button onClick={() => onSelectCity('Gurgaon')} className="hover:text-amber-400 transition text-left cursor-pointer">
+                <button onClick={() => handleCityClick('Gurgaon')} className="hover:text-amber-400 transition text-left cursor-pointer">
                   Gurgaon
                 </button>
               </li>
               <li>
-                <button onClick={() => onSelectCity('Noida')} className="hover:text-amber-400 transition text-left cursor-pointer">
+                <button onClick={() => handleCityClick('Noida')} className="hover:text-amber-400 transition text-left cursor-pointer">
                   Noida
                 </button>
               </li>
               <li>
-                <button onClick={() => onSelectCity('Delhi')} className="hover:text-amber-400 transition text-left cursor-pointer">
+                <button onClick={() => handleCityClick('Delhi')} className="hover:text-amber-400 transition text-left cursor-pointer">
                   Delhi
                 </button>
               </li>
               <li>
-                <button onClick={() => onSelectCity('Mumbai')} className="hover:text-amber-400 transition text-left cursor-pointer">
+                <button onClick={() => handleCityClick('Mumbai')} className="hover:text-amber-400 transition text-left cursor-pointer">
                   Mumbai
                 </button>
               </li>
               <li>
-                <button onClick={() => onSelectCity('Bangalore')} className="hover:text-amber-400 transition text-left cursor-pointer">
+                <button onClick={() => handleCityClick('Bangalore')} className="hover:text-amber-400 transition text-left cursor-pointer">
                   Bengaluru
                 </button>
               </li>

@@ -18,7 +18,8 @@ import {
   Bath,
   Car,
   Square,
-  Building
+  Building,
+  ArrowRight
 } from 'lucide-react';
 import { Property } from '../types';
 
@@ -27,6 +28,7 @@ interface PropertyDetailModalProps {
   onClose: () => void;
   isSaved: boolean;
   onToggleSave: (id: string) => void;
+  onOpenFullPage?: (property: Property) => void;
 }
 
 export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
@@ -34,6 +36,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   onClose,
   isSaved,
   onToggleSave,
+  onOpenFullPage,
 }) => {
   if (!property) return null;
 
@@ -317,6 +320,22 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                   </button>
                 </div>
               </form>
+            )}
+
+            {onOpenFullPage && (
+              <div className="mt-4 pt-3 border-t border-slate-100 text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenFullPage(property);
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-800 transition-colors"
+                >
+                  <span>Open Full Dedicated 360° Property Page with Documents & Analytics</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             )}
           </div>
 
