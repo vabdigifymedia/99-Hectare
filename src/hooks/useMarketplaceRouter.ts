@@ -12,7 +12,7 @@ export interface RouterState {
 
 export function parseRouteFromPath(pathname: string): MarketplaceRoute {
   const clean = pathname.toLowerCase().replace(/^\/+|\/+$/g, '');
-  if (clean.startsWith('property/') || clean === 'property') return 'property';
+  if (clean.startsWith('property/') || clean === 'property' || clean.startsWith('properties/') || clean === 'properties') return 'property';
   if (clean.startsWith('insights') || clean === 'insights') return 'insights';
   if (clean.startsWith('projects/') && clean !== 'projects') return 'project-detail';
   if (clean.startsWith('builders/') || clean === 'builders') return 'builder-detail';
@@ -65,7 +65,7 @@ export function parseAdminSection(pathname: string): string {
 }
 
 export function parsePropertySlug(pathname: string): string | null {
-  const match = pathname.match(/^\/?property\/([^/?#]+)/i);
+  const match = pathname.match(/^\/?propert(?:y|ies)\/([^/?#]+)/i);
   return match ? decodeURIComponent(match[1]) : null;
 }
 

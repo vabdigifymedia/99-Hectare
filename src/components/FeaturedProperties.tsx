@@ -109,7 +109,17 @@ export const FeaturedProperties: React.FC<FeaturedPropertiesProps> = ({
             return (
               <div
                 key={prop.id}
-                className="bg-white rounded-xl overflow-hidden border border-slate-200/80 shadow-sm hover:shadow-lg transition-all duration-300 flex flex-col justify-between group"
+                onClick={() => onSelectProperty(prop)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectProperty(prop);
+                  }
+                }}
+                role="button"
+                tabIndex={0}
+                aria-label={`View details for ${prop.title}`}
+                className="bg-white rounded-xl overflow-hidden border border-slate-200/80 shadow-sm hover:shadow-lg transition-all duration-300 flex flex-col justify-between group cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
               >
                 <div>
                   {/* Photo with Badges */}
@@ -128,6 +138,7 @@ export const FeaturedProperties: React.FC<FeaturedPropertiesProps> = ({
 
                     {/* Wishlist Heart Button */}
                     <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         onToggleSave(prop.id);
@@ -141,10 +152,7 @@ export const FeaturedProperties: React.FC<FeaturedPropertiesProps> = ({
 
                   {/* Body Content */}
                   <div className="p-4">
-                    <h3 
-                      onClick={() => onSelectProperty(prop)}
-                      className="font-bold text-slate-900 text-base leading-snug group-hover:text-blue-600 transition cursor-pointer"
-                    >
+                    <h3 className="font-bold text-slate-900 text-base leading-snug group-hover:text-blue-600 transition">
                       {prop.title}
                     </h3>
 
@@ -222,7 +230,11 @@ export const FeaturedProperties: React.FC<FeaturedPropertiesProps> = ({
                   </div>
 
                   <button
-                    onClick={() => onSelectProperty(prop)}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectProperty(prop);
+                    }}
                     className="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1 transition cursor-pointer"
                   >
                     <span>View Details</span>

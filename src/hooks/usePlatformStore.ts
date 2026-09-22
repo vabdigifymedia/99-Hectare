@@ -4,6 +4,7 @@ import { platformStore, PlatformState } from '../services/platformStore';
 export function usePlatformStore(): {
   state: PlatformState;
   store: typeof platformStore;
+  logout: () => void;
 } {
   const [state, setState] = useState<PlatformState>(() => platformStore.getState());
 
@@ -14,5 +15,9 @@ export function usePlatformStore(): {
     return () => unsubscribe();
   }, []);
 
-  return { state, store: platformStore };
+  return { 
+    state, 
+    store: platformStore,
+    logout: () => platformStore.logout()
+  };
 }

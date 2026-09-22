@@ -1029,6 +1029,12 @@ class PlatformStoreManager {
     this.notify();
   }
 
+  public logout() {
+    this.state.currentUser = null;
+    this.state.currentAgent = null;
+    this.notify();
+  }
+
   public updateCurrentUser(updates: Partial<User>) {
     if (this.state.currentUser) {
       this.state.currentUser = { ...this.state.currentUser, ...updates, updated_at: new Date().toISOString() };

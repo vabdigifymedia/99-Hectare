@@ -3,6 +3,7 @@ import { Property, BuilderProject, CitySpotlight, LocalityGuide } from '../types
 export const INITIAL_PROPERTIES: Property[] = [
   {
     id: 'prop-1',
+    slug: '3-bhk-luxury-apartment-sector-57-gurgaon',
     title: '3 BHK Luxury Apartment',
     location: 'Sector 57, Gurgaon',
     city: 'Gurgaon',
@@ -32,6 +33,7 @@ export const INITIAL_PROPERTIES: Property[] = [
   },
   {
     id: 'prop-2',
+    slug: '4-bhk-signature-villa-dlf-phase-1-gurgaon',
     title: '4 BHK Villa',
     location: 'DLF Phase 1, Gurgaon',
     city: 'Gurgaon',
@@ -61,6 +63,7 @@ export const INITIAL_PROPERTIES: Property[] = [
   },
   {
     id: 'prop-3',
+    slug: '2-bhk-modern-apartment-sector-104-noida',
     title: '2 BHK Apartment',
     location: 'Sector 104, Noida',
     city: 'Noida',
@@ -89,6 +92,7 @@ export const INITIAL_PROPERTIES: Property[] = [
   },
   {
     id: 'prop-4',
+    slug: 'freehold-residential-plot-sector-82-faridabad',
     title: 'Residential Plot',
     location: 'Sector 82, Faridabad',
     city: 'Faridabad',
@@ -118,6 +122,7 @@ export const INITIAL_PROPERTIES: Property[] = [
   },
   {
     id: 'prop-5',
+    slug: '4-bhk-sea-facing-penthouse-worli-mumbai',
     title: '3 BHK Sea-Facing High Rise',
     location: 'Worli Sea Face, Mumbai',
     city: 'Mumbai',
@@ -146,6 +151,7 @@ export const INITIAL_PROPERTIES: Property[] = [
   },
   {
     id: 'prop-6',
+    slug: '3-bhk-luxury-gated-apartment-whitefield-bangalore',
     title: '4 BHK Independent Penthouse',
     location: 'Indiranagar 100ft Rd, Bangalore',
     city: 'Bangalore',
@@ -173,6 +179,7 @@ export const INITIAL_PROPERTIES: Property[] = [
   },
   {
     id: 'prop-7',
+    slug: 'grade-a-corporate-office-cyber-city-gurgaon',
     title: 'Modern Grade-A Office Suite',
     location: 'Cyber City, Gurgaon',
     city: 'Gurgaon',
@@ -200,6 +207,7 @@ export const INITIAL_PROPERTIES: Property[] = [
   },
   {
     id: 'prop-8',
+    slug: '3-bhk-furnished-luxury-rental-golf-course-road-gurgaon',
     title: 'Luxury 3 BHK Fully Furnished Rental',
     location: 'Bandra West, Mumbai',
     city: 'Mumbai',

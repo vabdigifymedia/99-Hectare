@@ -1,5 +1,6 @@
 import { DetailedProperty, FloorPlanItem, PropertyDocument, PropertyAgent, PropertyReview, NearbyPlace, PriceInsightData } from '../types/marketplace';
 import { propertyService } from '../services/propertyService';
+import { INITIAL_PROPERTIES } from './properties';
 
 // Verified, high-definition real estate photography
 const IMG_LUXURY_APT_MAIN = 'https://lh3.googleusercontent.com/aida-public/AB6AXuC53jtuT8KD7EYZNr-bENeIapghJmnw_JMWxjRNIgG1p6QWUinVIZaP6OEzxgj4ziZLrTRMgIYEyfKEAbaswksDWPlY9cDo9LQuX55_i5NaNIpmZMRfDW4iCAKfYfQQboCGMx45wT07qczaJqmq0lQYmvifTOOH2Ec4tyMLYu4zy_ixGG7NEnfUVg-0S5H3EriydV9lRY4BCn3-rDTSEoqVJJbPLis6dscICrexnf79_fsrpzaMbSjJGw';
@@ -1134,128 +1135,402 @@ Just 15 minutes non-stop signal-free drive to Rajiv Chowk and Subhash Chowk via 
     verified: true,
     featured: true,
     createdAt: '2026-03-02'
-  }
-];
+  },
+  // 9. Freehold Residential Plot Sector 82 Faridabad (Card 4: prop-4 / land-1)
+  {
+    id: 'land-1',
+    slug: 'freehold-residential-plot-sector-82-faridabad',
+    title: 'Freehold Residential Plot',
+    description: `Clear-titled, freehold residential parcel within an upscale master-planned gated township in Sector 82, Faridabad. Ready for immediate construction with wide 18-meter black-topped avenues, underground power lines, and clear registry ownership.
 
-// Helper: Get detailed property by slug or id, with automatic enrichment fallback for ANY property
-export function getDetailedPropertyBySlug(slugOrId: string): DetailedProperty | undefined {
-  const cleanSlug = slugOrId.toLowerCase().trim();
-  
-  // 1. Direct match in DETAILED_PROPERTIES
-  const found = DETAILED_PROPERTIES.find(
-    p => p.slug.toLowerCase() === cleanSlug || p.id.toLowerCase() === cleanSlug
-  );
-  if (found) return found;
-
-  // 2. Check general properties pool from propertyService and dynamically enrich
-  const generic = propertyService.getPropertyBySlug(cleanSlug);
-  if (!generic) return undefined;
-
-  // Synthesize complete DetailedProperty from generic item
-  const numericPrice = generic.price;
-  const numericArea = generic.area || 1500;
-  const numericSqft = Math.round(numericPrice / numericArea) || 6500;
-
-  const enriched: DetailedProperty = {
-    ...generic,
-    carpetArea: Math.round(numericArea * 0.85),
-    carpetAreaDisplay: `${Math.round(numericArea * 0.85).toLocaleString('en-IN')} ${generic.areaUnit || 'sq.ft'}`,
-    pricePerSqft: generic.pricePerSqFt || `₹ ${numericSqft.toLocaleString('en-IN')} / sq.ft`,
-    numericPricePerSqft: numericSqft,
-    totalFloors: generic.totalFloors || 20,
-    floorNumber: generic.floor || '8 of 20',
+Positioned conveniently near the BPTP Bridge and Bata Chowk Metro Station, this plot benefits from rapid connectivity to Mathura Road (NH-19) and the FNG Expressway corridor. Complete with boundary wall, water connections, street lighting, and dedicated security.`,
+    propertyType: 'Residential Plot',
+    listingType: 'land',
+    status: 'Ready to Move',
+    price: 4500000,
+    priceDisplay: '₹ 45 Lakh',
+    pricePerSqFt: '₹ 9,000 / sq.yd',
+    numericPricePerSqft: 9000,
+    area: 500,
+    areaUnit: 'sq.yd',
+    areaDisplay: '500 sq.yd',
+    carpetArea: 500,
+    carpetAreaDisplay: '500 sq.yd',
+    parking: 2,
+    facing: 'East',
     ownership: 'Freehold',
-    balconies: generic.bhk ? 2 : 1,
-    waterSupply: '24/7 Municipal & Borewell Supply',
-    powerBackup: '100% Full Generator Backup',
+    location: 'Sector 82, Greater Faridabad, Faridabad',
+    locality: 'Sector 82',
+    city: 'Faridabad',
+    state: 'Haryana',
+    coordinates: { lat: 28.3842, lng: 77.3482 },
+    images: [
+      IMG_LAND,
+      IMG_VIEW_BALCONY,
+      IMG_EXTERIOR_TOWER
+    ],
+    galleryCategories: [
+      { category: 'All', images: [IMG_LAND, IMG_VIEW_BALCONY, IMG_EXTERIOR_TOWER] },
+      { category: 'Exterior', images: [IMG_LAND] }
+    ],
+    amenities: ['Gated Boundary Wall', 'Underground Utilities', 'Street Lighting & CCTV', 'Landscaped Central Park', 'Rainwater Harvesting', 'Clear Registry Ownership'],
     featuresGrid: [
-      { label: 'Property Type', value: String(generic.propertyType) },
-      { label: 'Transaction', value: generic.listingType === 'rent' ? 'For Rent' : 'For Sale' },
-      { label: 'Built-up Area', value: generic.areaDisplay },
-      { label: 'Carpet Area', value: `${Math.round(numericArea * 0.85)} sq.ft` },
-      { label: 'Furnishing', value: generic.furnishing || 'Semi-Furnished' },
-      { label: 'Facing', value: generic.facing || 'North-East' },
-      { label: 'Floor', value: generic.floor || '8th of 20' },
-      { label: 'Age', value: generic.ageOfProperty || '1-5 Years' },
+      { label: 'Property Type', value: 'Residential Plot' },
+      { label: 'Transaction', value: 'For Sale' },
+      { label: 'Plot Area', value: '500 sq.yd' },
+      { label: 'Facing', value: 'East' },
+      { label: 'Road Width', value: '60 Feet Wide Road' },
+      { label: 'Permissible Floors', value: 'Ground + 3 Floors' },
       { label: 'Ownership', value: 'Freehold' },
-      { label: 'Availability', value: generic.status }
+      { label: 'RERA ID', value: 'HRERA-PKL-FBD-291-2023' }
     ],
     floorPlans: [
       {
-        id: 'fp-gen-1',
-        name: `${generic.bhk || 'Standard'} Floor Plan Layout`,
-        bhk: String(generic.bhk || 'Unit Plan'),
-        builtUpArea: generic.areaDisplay,
-        carpetArea: `${Math.round(numericArea * 0.85)} sq.ft`,
-        image: FP_SVG_3BHK,
-        bedrooms: generic.bhk ? Number(String(generic.bhk).replace(/\D/g, '')) || 3 : 2,
-        bathrooms: generic.bathrooms || 2,
-        balconies: 2,
-        roomsDescription: ['Master Suite with Attached Bath', 'Living & Dining Hall', 'Modular Kitchen with Utility', 'Balcony Deck']
+        id: 'fp-land-fbd-1',
+        name: 'Plot Layout & Boundary Blueprint',
+        bhk: 'Plot',
+        builtUpArea: '500 sq.yd',
+        carpetArea: '500 sq.yd',
+        image: FP_SVG_2BHK,
+        bedrooms: 0,
+        bathrooms: 0,
+        balconies: 0,
+        roomsDescription: ['Clear Boundary Demarcation', '60ft Wide Road Access', 'Underground Utility Trench']
       }
     ],
-    galleryCategories: [
-      { category: 'All', images: generic.images.length > 0 ? generic.images : [IMG_LUXURY_APT_MAIN, IMG_INTERIOR_LIVING, IMG_EXTERIOR_TOWER] },
-      { category: 'Living Room', images: [generic.images[1] || IMG_INTERIOR_LIVING] },
-      { category: 'Exterior', images: [generic.images[0] || IMG_EXTERIOR_TOWER] }
-    ],
     documents: [
-      { id: 'doc-gen-1', title: 'Verified Property Title Deed', type: 'PDF', size: '2.2 MB', status: 'Verified', url: '#' },
-      { id: 'doc-gen-2', title: 'Approved Layout Plan & Sanction Order', type: 'PDF', size: '3.5 MB', status: 'Available', url: '#' },
-      { id: 'doc-gen-3', title: 'Occupancy Certificate & NOCs', type: 'PDF', size: '1.8 MB', status: 'Available', url: '#' }
+      { id: 'doc-fbd-1', title: 'Freehold Registry Deed', type: 'PDF', size: '2.4 MB', status: 'Verified', url: '#' },
+      { id: 'doc-fbd-2', title: 'Township Sanction Layout', type: 'PDF', size: '3.1 MB', status: 'Available', url: '#' },
+      { id: 'doc-fbd-3', title: 'HRERA Registration Certificate', type: 'PDF', size: '1.2 MB', status: 'Verified', url: '#' }
     ],
     agent: {
-      name: generic.builderName ? `${generic.builderName} Representative` : 'Rahul Sharma',
-      role: 'Verified Property Consultant',
+      name: 'Sunil Kataria',
+      role: 'Land & Plots Specialist',
       agency: '99 HECTARES Prime Advisory',
       verified: true,
-      rating: 4.8,
-      reviewsCount: 96,
-      activeListings: 64,
-      responseTime: 'Response within 15 minutes',
-      phone: '+91 98101 23456',
-      whatsapp: '+919810123456',
-      avatar: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=256&q=80',
-      experienceYears: 8
+      rating: 4.9,
+      reviewsCount: 84,
+      activeListings: 42,
+      responseTime: 'Within 10 minutes',
+      phone: '+91 98109 87654',
+      whatsapp: '+919810987654',
+      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80',
+      experienceYears: 10
     },
     reviews: [
       {
-        id: 'rev-gen-1',
-        author: 'Arvind Swaminathan',
+        id: 'rev-fbd-1',
+        author: 'Mohit Chawla',
         rating: 5,
-        date: '10 Feb 2026',
-        title: 'Excellent location and layout design',
-        comment: 'High quality construction with abundant natural light. The society has good maintenance and quiet environment.',
-        helpfulCount: 8,
+        date: '14 Feb 2026',
+        title: 'Clear registry plot in prime sector',
+        comment: 'Very wide roads and peaceful sector layout. Registry and mutation was completely smooth.',
+        helpfulCount: 11,
         verifiedResident: true
       }
     ],
     nearbyPlaces: [
-      { category: 'Metro', name: `${generic.locality} Metro Station`, distance: '1.8 km', time: '5 mins' },
-      { category: 'School', name: `Top International School, ${generic.city}`, distance: '2.2 km', time: '6 mins' },
-      { category: 'Hospital', name: `Multi-Speciality Hospital, ${generic.city}`, distance: '2.8 km', time: '8 mins' },
-      { category: 'Mall', name: `City Center Mall, ${generic.city}`, distance: '3.1 km', time: '9 mins' }
+      { category: 'Metro', name: 'Bata Chowk Metro Station', distance: '3.2 km', time: '8 mins' },
+      { category: 'School', name: 'Delhi Public School Sector 81', distance: '1.5 km', time: '4 mins' },
+      { category: 'Hospital', name: 'Amrita Multi-Speciality Hospital', distance: '3.8 km', time: '9 mins' },
+      { category: 'Mall', name: 'Puri High Street 81', distance: '1.2 km', time: '3 mins' }
     ],
     priceInsight: {
-      propertyPrice: generic.price,
-      priceDisplay: generic.priceDisplay,
-      pricePerSqFt: generic.pricePerSqFt || `₹ ${numericSqft.toLocaleString('en-IN')} / sq.ft`,
-      numericPricePerSqFt: numericSqft,
-      localityAverage: `₹ ${(numericSqft * 0.96).toFixed(0)} / sq.ft`,
-      numericLocalityAverage: Math.round(numericSqft * 0.96),
-      growth1Yr: '+8.2%',
-      growth3Yr: '+25.4%',
-      investmentScore: 89,
+      propertyPrice: 4500000,
+      priceDisplay: '₹ 45 Lakh',
+      pricePerSqFt: '₹ 9,000 / sq.yd',
+      numericPricePerSqFt: 9000,
+      localityAverage: '₹ 8,500 / sq.yd',
+      numericLocalityAverage: 8500,
+      growth1Yr: '+14.2%',
+      growth3Yr: '+42.5%',
+      investmentScore: 94,
       trend: [
-        { year: '2023', pricePerSqFt: Math.round(numericSqft * 0.8), localityAvg: Math.round(numericSqft * 0.77) },
-        { year: '2024', pricePerSqFt: Math.round(numericSqft * 0.87), localityAvg: Math.round(numericSqft * 0.84) },
-        { year: '2025', pricePerSqFt: Math.round(numericSqft * 0.94), localityAvg: Math.round(numericSqft * 0.91) },
-        { year: '2026', pricePerSqFt: numericSqft, localityAvg: Math.round(numericSqft * 0.96) }
+        { year: '2023', pricePerSqFt: 6300, localityAvg: 6000 },
+        { year: '2024', pricePerSqFt: 7200, localityAvg: 6800 },
+        { year: '2025', pricePerSqFt: 8100, localityAvg: 7600 },
+        { year: '2026', pricePerSqFt: 9000, localityAvg: 8500 }
       ]
-    }
-  };
+    },
+    postedBy: 'Owner',
+    verified: true,
+    featured: true,
+    createdAt: '2026-03-14'
+  }
+];
 
-  return enriched;
+// ID alias map connecting all IDs used in featured cards, marketplace, and detailed datasets
+const PROPERTY_ID_ALIAS_MAP: Record<string, string> = {
+  'prop-1': '3-bhk-luxury-apartment-sector-57-gurgaon',
+  'prop-sec57-3bhk': '3-bhk-luxury-apartment-sector-57-gurgaon',
+  'sale-1': '3-bhk-luxury-apartment-sector-57-gurgaon',
+
+  'prop-2': '4-bhk-signature-villa-dlf-phase-1-gurgaon',
+  'prop-dlf-4bhk': '4-bhk-signature-villa-dlf-phase-1-gurgaon',
+  'sale-2': '4-bhk-signature-villa-dlf-phase-1-gurgaon',
+
+  'prop-3': '2-bhk-modern-apartment-sector-104-noida',
+  'prop-noida-2bhk': '2-bhk-modern-apartment-sector-104-noida',
+  'sale-3': '2-bhk-modern-apartment-sector-104-noida',
+
+  'prop-4': 'freehold-residential-plot-sector-82-faridabad',
+  'land-1': 'freehold-residential-plot-sector-82-faridabad',
+
+  'prop-5': '4-bhk-sea-facing-penthouse-worli-mumbai',
+  'prop-mumbai-penthouse': '4-bhk-sea-facing-penthouse-worli-mumbai',
+  'sale-4': '4-bhk-sea-facing-penthouse-worli-mumbai',
+
+  'prop-6': '3-bhk-luxury-gated-apartment-whitefield-bangalore',
+  'prop-bangalore-3bhk': '3-bhk-luxury-gated-apartment-whitefield-bangalore',
+
+  'prop-7': 'grade-a-corporate-office-cyber-city-gurgaon',
+  'prop-comm-cyber-office': 'grade-a-corporate-office-cyber-city-gurgaon',
+  'comm-1': 'grade-a-corporate-office-cyber-city-gurgaon',
+
+  'prop-8': '3-bhk-furnished-luxury-rental-golf-course-road-gurgaon',
+  'prop-rent-gc-3bhk': '3-bhk-furnished-luxury-rental-golf-course-road-gurgaon',
+  'rent-1': '3-bhk-furnished-luxury-rental-golf-course-road-gurgaon'
+};
+
+// Helper: Get detailed property by slug or id, with automatic enrichment fallback for ANY property
+export function getDetailedPropertyBySlug(slugOrId: string): DetailedProperty | undefined {
+  if (!slugOrId || slugOrId === 'undefined' || slugOrId === 'null') return undefined;
+  const cleanSlug = slugOrId.toLowerCase().trim();
+  const targetSlug = PROPERTY_ID_ALIAS_MAP[cleanSlug] || cleanSlug;
+  
+  // 1. Direct match in DETAILED_PROPERTIES by target slug, clean slug, or id
+  const found = DETAILED_PROPERTIES.find(
+    p => p.slug.toLowerCase() === targetSlug || 
+         p.slug.toLowerCase() === cleanSlug || 
+         p.id.toLowerCase() === cleanSlug ||
+         p.id.toLowerCase() === targetSlug
+  );
+  if (found) return found;
+
+  // 2. Check general properties pool from propertyService and dynamically enrich
+  const generic = propertyService.getPropertyBySlug(targetSlug) || propertyService.getPropertyBySlug(cleanSlug);
+  if (generic) {
+    const numericPrice = generic.price;
+    const numericArea = generic.area || 1500;
+    const numericSqft = Math.round(numericPrice / numericArea) || 6500;
+
+    const enriched: DetailedProperty = {
+      ...generic,
+      carpetArea: Math.round(numericArea * 0.85),
+      carpetAreaDisplay: `${Math.round(numericArea * 0.85).toLocaleString('en-IN')} ${generic.areaUnit || 'sq.ft'}`,
+      pricePerSqft: generic.pricePerSqFt || `₹ ${numericSqft.toLocaleString('en-IN')} / sq.ft`,
+      numericPricePerSqft: numericSqft,
+      totalFloors: generic.totalFloors || 20,
+      floorNumber: generic.floor || '8 of 20',
+      ownership: 'Freehold',
+      balconies: generic.bhk ? 2 : 1,
+      waterSupply: '24/7 Municipal & Borewell Supply',
+      powerBackup: '100% Full Generator Backup',
+      featuresGrid: [
+        { label: 'Property Type', value: String(generic.propertyType) },
+        { label: 'Transaction', value: generic.listingType === 'rent' ? 'For Rent' : 'For Sale' },
+        { label: 'Built-up Area', value: generic.areaDisplay },
+        { label: 'Carpet Area', value: `${Math.round(numericArea * 0.85)} sq.ft` },
+        { label: 'Furnishing', value: generic.furnishing || 'Semi-Furnished' },
+        { label: 'Facing', value: generic.facing || 'North-East' },
+        { label: 'Floor', value: generic.floor || '8th of 20' },
+        { label: 'Age', value: generic.ageOfProperty || '1-5 Years' },
+        { label: 'Ownership', value: 'Freehold' },
+        { label: 'Availability', value: generic.status }
+      ],
+      floorPlans: [
+        {
+          id: 'fp-gen-1',
+          name: `${generic.bhk || 'Standard'} Floor Plan Layout`,
+          bhk: String(generic.bhk || 'Unit Plan'),
+          builtUpArea: generic.areaDisplay,
+          carpetArea: `${Math.round(numericArea * 0.85)} sq.ft`,
+          image: FP_SVG_3BHK,
+          bedrooms: generic.bhk ? Number(String(generic.bhk).replace(/\D/g, '')) || 3 : 2,
+          bathrooms: generic.bathrooms || 2,
+          balconies: 2,
+          roomsDescription: ['Master Suite with Attached Bath', 'Living & Dining Hall', 'Modular Kitchen with Utility', 'Balcony Deck']
+        }
+      ],
+      galleryCategories: [
+        { category: 'All', images: generic.images.length > 0 ? generic.images : [IMG_LUXURY_APT_MAIN, IMG_INTERIOR_LIVING, IMG_EXTERIOR_TOWER] },
+        { category: 'Living Room', images: [generic.images[1] || IMG_INTERIOR_LIVING] },
+        { category: 'Exterior', images: [generic.images[0] || IMG_EXTERIOR_TOWER] }
+      ],
+      documents: [
+        { id: 'doc-gen-1', title: 'Verified Property Title Deed', type: 'PDF', size: '2.2 MB', status: 'Verified', url: '#' },
+        { id: 'doc-gen-2', title: 'Approved Layout Plan & Sanction Order', type: 'PDF', size: '3.5 MB', status: 'Available', url: '#' },
+        { id: 'doc-gen-3', title: 'Occupancy Certificate & NOCs', type: 'PDF', size: '1.8 MB', status: 'Available', url: '#' }
+      ],
+      agent: {
+        name: generic.builderName ? `${generic.builderName} Representative` : 'Rahul Sharma',
+        role: 'Verified Property Consultant',
+        agency: '99 HECTARES Prime Advisory',
+        verified: true,
+        rating: 4.8,
+        reviewsCount: 96,
+        activeListings: 64,
+        responseTime: 'Response within 15 minutes',
+        phone: '+91 98101 23456',
+        whatsapp: '+919810123456',
+        avatar: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=256&q=80',
+        experienceYears: 8
+      },
+      reviews: [
+        {
+          id: 'rev-gen-1',
+          author: 'Arvind Swaminathan',
+          rating: 5,
+          date: '10 Feb 2026',
+          title: 'Excellent location and layout design',
+          comment: 'High quality construction with abundant natural light. The society has good maintenance and quiet environment.',
+          helpfulCount: 8,
+          verifiedResident: true
+        }
+      ],
+      nearbyPlaces: [
+        { category: 'Metro', name: `${generic.locality} Metro Station`, distance: '1.8 km', time: '5 mins' },
+        { category: 'School', name: `Top International School, ${generic.city}`, distance: '2.2 km', time: '6 mins' },
+        { category: 'Hospital', name: `Multi-Speciality Hospital, ${generic.city}`, distance: '2.8 km', time: '8 mins' },
+        { category: 'Mall', name: `City Center Mall, ${generic.city}`, distance: '3.1 km', time: '9 mins' }
+      ],
+      priceInsight: {
+        propertyPrice: generic.price,
+        priceDisplay: generic.priceDisplay,
+        pricePerSqFt: generic.pricePerSqFt || `₹ ${numericSqft.toLocaleString('en-IN')} / sq.ft`,
+        numericPricePerSqFt: numericSqft,
+        localityAverage: `₹ ${(numericSqft * 0.96).toFixed(0)} / sq.ft`,
+        numericLocalityAverage: Math.round(numericSqft * 0.96),
+        growth1Yr: '+8.2%',
+        growth3Yr: '+25.4%',
+        investmentScore: 89,
+        trend: [
+          { year: '2023', pricePerSqFt: Math.round(numericSqft * 0.8), localityAvg: Math.round(numericSqft * 0.77) },
+          { year: '2024', pricePerSqFt: Math.round(numericSqft * 0.87), localityAvg: Math.round(numericSqft * 0.84) },
+          { year: '2025', pricePerSqFt: Math.round(numericSqft * 0.94), localityAvg: Math.round(numericSqft * 0.91) },
+          { year: '2026', pricePerSqFt: numericSqft, localityAvg: Math.round(numericSqft * 0.96) }
+        ]
+      }
+    };
+    return enriched;
+  }
+
+  // 3. Check INITIAL_PROPERTIES fallback (e.g. newly created user listings)
+  const initProp = INITIAL_PROPERTIES.find(
+    p => p.id.toLowerCase() === cleanSlug || (p.slug && p.slug.toLowerCase() === cleanSlug)
+  );
+  if (initProp) {
+    const rawPrice = initProp.price || ((initProp.numericPriceLakhs || 100) * 100000);
+    const parsedArea = parseInt(initProp.area.replace(/\D/g, ''), 10) || 1500;
+    const calcPriceSqft = Math.round(rawPrice / parsedArea) || 6800;
+
+    const synth: DetailedProperty = {
+      id: initProp.id,
+      slug: initProp.slug || initProp.id,
+      title: initProp.title,
+      description: initProp.description,
+      propertyType: initProp.type as any,
+      listingType: initProp.mode === 'Rent' ? 'rent' : initProp.mode === 'Commercial' ? 'commercial' : initProp.mode === 'Land' ? 'land' : 'sale',
+      status: initProp.status,
+      price: rawPrice,
+      priceDisplay: initProp.priceDisplay,
+      pricePerSqFt: `₹ ${calcPriceSqft.toLocaleString('en-IN')}/sq.ft`,
+      numericPricePerSqft: calcPriceSqft,
+      area: parsedArea,
+      areaUnit: 'sq.ft',
+      areaDisplay: initProp.area,
+      carpetArea: Math.round(parsedArea * 0.85),
+      carpetAreaDisplay: `${Math.round(parsedArea * 0.85)} sq.ft`,
+      bhk: initProp.bhk,
+      bathrooms: initProp.baths || 2,
+      parking: initProp.parking || 1,
+      location: initProp.location,
+      locality: initProp.location.split(',')[0]?.trim() || initProp.city,
+      city: initProp.city,
+      state: 'India',
+      coordinates: { lat: 28.4595, lng: 77.0266 },
+      images: initProp.gallery && initProp.gallery.length > 0 ? initProp.gallery : [initProp.image],
+      galleryCategories: [
+        { category: 'All', images: initProp.gallery && initProp.gallery.length > 0 ? initProp.gallery : [initProp.image] }
+      ],
+      amenities: initProp.amenities || ['Parking', 'Power Backup', 'Security', 'Gated Community'],
+      featuresGrid: [
+        { label: 'Property Type', value: initProp.type },
+        { label: 'Area', value: initProp.area },
+        { label: 'Status', value: initProp.status },
+        { label: 'City', value: initProp.city },
+        { label: 'RERA Approved', value: initProp.reraApproved ? 'Yes' : 'Verified' }
+      ],
+      floorPlans: [
+        {
+          id: `fp-${initProp.id}`,
+          name: `${initProp.bhk || initProp.type} Plan Layout`,
+          bhk: initProp.bhk || 'Layout',
+          builtUpArea: initProp.area,
+          carpetArea: `${Math.round(parsedArea * 0.85)} sq.ft`,
+          image: FP_SVG_3BHK,
+          bedrooms: initProp.bhk ? Number(String(initProp.bhk).replace(/\D/g, '')) || 2 : 2,
+          bathrooms: initProp.baths || 2,
+          balconies: 1,
+          roomsDescription: ['Master Bedroom', 'Living and Dining Area', 'Modular Kitchen', 'Balcony']
+        }
+      ],
+      documents: [
+        { id: `doc-${initProp.id}-1`, title: 'Verified Property Title Deed', type: 'PDF', size: '2.1 MB', status: 'Verified', url: '#' }
+      ],
+      agent: {
+        name: initProp.builder ? `${initProp.builder} Advisory` : 'Pradeep Verma',
+        role: 'Verified Property Consultant',
+        agency: '99 HECTARES Prime Advisory',
+        verified: true,
+        rating: 4.8,
+        reviewsCount: 65,
+        activeListings: 32,
+        responseTime: 'Within 15 minutes',
+        phone: '+91 98101 23456',
+        whatsapp: '+919810123456',
+        avatar: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=256&q=80',
+        experienceYears: 7
+      },
+      reviews: [
+        {
+          id: `rev-${initProp.id}`,
+          author: 'Rohit Khandelwal',
+          rating: 5,
+          date: '02 Feb 2026',
+          title: 'Great community and modern layout',
+          comment: 'Very well maintained and accessible location with peaceful surroundings.',
+          helpfulCount: 6,
+          verifiedResident: true
+        }
+      ],
+      nearbyPlaces: [
+        { category: 'Metro', name: `${initProp.city} Metro`, distance: '2.0 km', time: '6 mins' },
+        { category: 'Hospital', name: `City Hospital, ${initProp.city}`, distance: '2.5 km', time: '8 mins' }
+      ],
+      priceInsight: {
+        propertyPrice: rawPrice,
+        priceDisplay: initProp.priceDisplay,
+        pricePerSqFt: `₹ ${calcPriceSqft.toLocaleString('en-IN')}/sq.ft`,
+        numericPricePerSqFt: calcPriceSqft,
+        localityAverage: `₹ ${Math.round(calcPriceSqft * 0.95).toLocaleString('en-IN')}/sq.ft`,
+        numericLocalityAverage: Math.round(calcPriceSqft * 0.95),
+        growth1Yr: '+7.8%',
+        growth3Yr: '+22.4%',
+        investmentScore: 88,
+        trend: [
+          { year: '2026', pricePerSqFt: calcPriceSqft, localityAvg: Math.round(calcPriceSqft * 0.95) }
+        ]
+      },
+      postedBy: 'Agent',
+      verified: true,
+      featured: initProp.featured ?? true,
+      createdAt: '2026-03-01'
+    };
+    return synth;
+  }
+
+  return undefined;
 }
 
 // Helper: Get similar properties matching city, locality, price or BHK

@@ -512,11 +512,10 @@ export default function App() {
             savedIds={savedPropertyIds}
             onToggleSave={handleToggleSaveProperty}
             onSelectProperty={(prop) => {
-              const match = MARKETPLACE_PROPERTIES.find(
-                (mp) => mp.id === prop.id || mp.title.toLowerCase() === prop.title.toLowerCase()
-              );
-              const slug = match?.slug || prop.id;
-              navigateMarketplace(`/property/${slug}`);
+              if (!prop) return;
+              const targetIdentifier = prop.slug || prop.id;
+              if (!targetIdentifier || targetIdentifier === 'undefined' || targetIdentifier === 'null') return;
+              navigateMarketplace(`/property/${targetIdentifier}`);
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             filterState={filterState}
@@ -620,10 +619,10 @@ export default function App() {
         savedProperties={savedPropertiesList}
         onRemoveSaved={handleToggleSaveProperty}
         onSelectProperty={(prop) => {
-          const match = MARKETPLACE_PROPERTIES.find(
-            (mp) => mp.id === prop.id || mp.title.toLowerCase() === prop.title.toLowerCase()
-          );
-          navigateMarketplace(`/property/${match?.slug || prop.id}`);
+          if (!prop) return;
+          const targetIdentifier = prop.slug || prop.id;
+          if (!targetIdentifier || targetIdentifier === 'undefined' || targetIdentifier === 'null') return;
+          navigateMarketplace(`/property/${targetIdentifier}`);
           setIsSavedDrawerOpen(false);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
