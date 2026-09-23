@@ -16,6 +16,7 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { Property, PropertyStatus } from '../../types/models';
+import { adminPropertiesService, tokenStorage } from '../../api';
 
 interface AdminPropertiesViewProps {
   onNavigateRoute: (route: string) => void;
@@ -26,26 +27,117 @@ export const AdminPropertiesView: React.FC<AdminPropertiesViewProps> = ({ onNavi
   const [filter, setFilter] = useState<'PENDING' | 'ACTIVE' | 'REJECTED' | 'ALL'>('PENDING');
   const [searchQuery, setSearchQuery] = useState('');
   const [propertyToReject, setPropertyToReject] = useState<Property | null>(null);
+  const [apiProperties, setApiProperties] = useState<Property[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const filteredProperties = state.properties.filter((p) => {
+  const fetchAdminProperties = React.useCallback(async () => {
+    if (tokenStorage.getAccess()) {
+      setIsLoading(true);
+      try {
+        const statusParam = filter === 'ALL' ? undefined : filter;
+        const res = await adminPropertiesService.list({
+          status: statusParam,
+          search: searchQuery.trim() || undefined,
+        });
+        if (res && Array.isArray(res.data)) {
+          const mapped: Property[] = res.data.map((p) => ({
+            id: p.id,
+            user_id: p.owner_id || 1,
+            agent_id: p.agent_id || undefined,
+            builder_id: p.builder_id || undefined,
+            title: p.title,
+            slug: p.slug || `property-${p.id}`,
+            description: p.description || '',
+            property_type: (p.property_type?.toLowerCase() as any) || 'apartment',
+            listing_type: (p.listing_type?.toLowerCase() as any) || 'sell',
+            status: (p.status as any) || 'ACTIVE',
+            price: typeof p.price === 'string' ? parseFloat(p.price) || 0 : p.price,
+            price_per_sqft: typeof p.price_per_sqft === 'string' ? parseFloat(p.price_per_sqft) || undefined : p.price_per_sqft || undefined,
+            carpet_area: typeof p.carpet_area === 'string' ? parseFloat(p.carpet_area) || 0 : p.carpet_area || 0,
+            built_up_area: typeof p.built_up_area === 'string' ? parseFloat(p.built_up_area) || undefined : p.built_up_area || undefined,
+            area_unit: (p.area_unit as any) || 'sqft',
+            bedrooms: p.bedrooms || 0,
+            bathrooms: p.bathrooms || 0,
+            balconies: p.balconies || 0,
+            furnishing_status: (p.furnishing_status?.toLowerCase() as any) || 'unfurnished',
+            facing: (p.facing as any) || undefined,
+            floor_number: p.floor_number || undefined,
+            total_floors: p.total_floors || undefined,
+            parking_spaces: p.parking_spaces || undefined,
+            construction_status: (p.construction_status as any) || 'ready_to_move',
+            possession_date: p.possession_date || undefined,
+            property_age: p.property_age || undefined,
+            city_name: p.city?.name || 'Gurugram',
+            locality_name: p.locality?.name || p.landmark || 'Sector 57',
+            address: p.address || undefined,
+            pincode: p.pincode || undefined,
+            latitude: p.latitude || undefined,
+            longitude: p.longitude || undefined,
+            cover_image: p.media && p.media.length > 0 ? p.media[0].url : 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=600&q=80',
+            images: p.media?.map(m => m.url) || [],
+            amenity_ids: [],
+            rera_number: p.rera_number || undefined,
+            ownership_type: (p.ownership_type as any) || 'freehold',
+            is_price_negotiable: p.is_price_negotiable,
+            is_verified: p.is_verified,
+            is_featured: p.is_featured,
+            is_premium: p.is_premium,
+            is_active: p.is_active,
+            gallery_images: p.media?.map(m => m.url) || [],
+            created_at: p.created_at,
+            updated_at: p.updated_at,
+          }));
+          setApiProperties(mapped);
+        }
+      } catch (err) {
+        console.error('Failed to fetch admin properties:', err);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+  }, [filter, searchQuery]);
+
+  React.useEffect(() => {
+    fetchAdminProperties();
+  }, [fetchAdminProperties]);
+
+  const sourceProperties = apiProperties.length > 0 ? apiProperties : state.properties;
+
+  const filteredProperties = sourceProperties.filter((p) => {
     const matchesSearch =
       p.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.locality_name.toLowerCase().includes(searchQuery.toLowerCase());
 
     if (!matchesSearch) return false;
-    if (filter === 'PENDING') return p.status === 'PENDING_VERIFICATION' || p.status === 'PENDING_APPROVAL';
+    if (filter === 'PENDING') return p.status === 'PENDING_VERIFICATION' || p.status === 'PENDING_APPROVAL' || p.status === 'DRAFT';
     if (filter === 'ACTIVE') return p.status === 'ACTIVE' || p.status === 'PUBLISHED' || p.status === 'APPROVED';
     if (filter === 'REJECTED') return p.status === 'REJECTED';
     return true;
   });
 
-  const handleApprove = (property: Property) => {
+  const handleApprove = async (property: Property) => {
+    if (tokenStorage.getAccess()) {
+      try {
+        await adminPropertiesService.approve(property.id);
+        fetchAdminProperties();
+      } catch (err) {
+        console.error('Failed to approve property via admin API:', err);
+      }
+    }
     store.approveProperty(property.id);
   };
 
-  const handleRejectConfirm = (reason?: string) => {
+  const handleRejectConfirm = async (reason?: string) => {
     if (propertyToReject) {
-      store.rejectProperty(propertyToReject.id, reason);
+      if (tokenStorage.getAccess()) {
+        try {
+          await adminPropertiesService.reject(propertyToReject.id, { reason: reason || 'Listing guidelines violation' });
+          fetchAdminProperties();
+        } catch (err) {
+          console.error('Failed to reject property via admin API:', err);
+        }
+      }
+      store.rejectProperty(propertyToReject.id, reason || 'Listing guidelines violation');
       setPropertyToReject(null);
     }
   };

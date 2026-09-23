@@ -36,6 +36,7 @@ import { AdminDashboardPage } from './components/dashboard/AdminDashboardPage';
 import { InsightsMainPage } from './components/insights/InsightsMainPage';
 import { MARKETPLACE_PROPERTIES } from './data/marketplaceData';
 import { MarketplaceProperty, MarketplaceProject } from './types/marketplace';
+import { authService, tokenStorage } from './api';
 
 export default function App() {
   // --- Persistent & Local States ---
@@ -130,6 +131,38 @@ export default function App() {
       console.error(e);
     }
   }, [currentUser]);
+
+  // Sync session with backend on initial load if token exists
+  useEffect(() => {
+    const token = tokenStorage.getAccess();
+    if (token) {
+      authService
+        .me()
+        .then((res) => {
+          if (res?.data) {
+            setCurrentUser({
+              name: res.data.full_name || 'User',
+              email: res.data.email,
+              phone: res.data.phone || undefined,
+            });
+          }
+        })
+        .catch(() => {
+          tokenStorage.clear();
+          setCurrentUser(null);
+        });
+    }
+  }, []);
+
+  const handleLogout = async () => {
+    try {
+      await authService.logout();
+    } catch {
+      tokenStorage.clear();
+    }
+    setCurrentUser(null);
+    showToast('Signed out successfully');
+  };
 
   // --- Search & Filter State ---
   const initialFilters: FilterState = {
@@ -335,10 +368,7 @@ export default function App() {
         onOpenEmiCalculator={() => setIsEmiModalOpen(true)}
         onOpenGuide={(guideId) => setActiveGuideId(guideId)}
         currentUser={currentUser}
-        onLogout={() => {
-          setCurrentUser(null);
-          showToast('Signed out successfully');
-        }}
+        onLogout={handleLogout}
         onNavigateHome={() => {
           handleResetFilters();
           navigateHome();
@@ -427,10 +457,7 @@ export default function App() {
           savedPropertyIds={savedPropertyIds}
           onToggleSaveProperty={handleToggleSaveMarketplaceItem}
           onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
-          onLogout={() => {
-            setCurrentUser(null);
-            showToast('Signed out successfully');
-          }}
+          onLogout={handleLogout}
           onOpenListProperty={() => setIsListModalOpen(true)}
           section={dashboardSection}
         />
@@ -438,10 +465,7 @@ export default function App() {
         <AgentDashboardPage
           currentUser={currentUser}
           onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
-          onLogout={() => {
-            setCurrentUser(null);
-            showToast('Signed out successfully');
-          }}
+          onLogout={handleLogout}
           onOpenListProperty={() => setIsListModalOpen(true)}
           section={agentSection}
         />
@@ -449,10 +473,7 @@ export default function App() {
         <AdminDashboardPage
           currentUser={currentUser}
           onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
-          onLogout={() => {
-            setCurrentUser(null);
-            showToast('Signed out successfully');
-          }}
+          onLogout={handleLogout}
           section={adminSection}
         />
       ) : route === 'insights' ? (

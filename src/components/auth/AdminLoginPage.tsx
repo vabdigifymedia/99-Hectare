@@ -11,6 +11,7 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import { AuthUser } from '../../types';
+import { authService, ApiError } from '../../api';
 
 interface AdminLoginPageProps {
   onAdminLoginSuccess: (user: AuthUser) => void;
@@ -26,29 +27,39 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !password) {
       setError('Please provide both administrative credentials');
       return;
     }
 
-    // Authenticate Admin
-    const adminUser: AuthUser = {
-      name: 'System Administrator',
-      email: email || 'admin@99hectares.com',
-      role: 'admin',
-      phone: '+91 99999 00000'
-    };
+    setError('');
+    setIsLoading(true);
+    try {
+      const res = await authService.login({ email, password });
+      const user = res.data?.user;
+      const adminUser: AuthUser = {
+        name: user?.full_name || 'System Administrator',
+        email: user?.email || email,
+        role: 'admin',
+        phone: user?.phone || '+91 99999 00000',
+      };
 
-    onAdminLoginSuccess(adminUser);
-    onNavigateRoute('/admin/dashboard');
+      onAdminLoginSuccess(adminUser);
+      onNavigateRoute('/admin/dashboard');
+    } catch (err: any) {
+      setError(err instanceof ApiError ? err.message : 'Invalid credentials or administrative authentication failed.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -175,10 +186,17 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
 
             <button
               type="submit"
-              className="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-bold text-sm shadow-lg shadow-amber-400/20 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+              disabled={isLoading}
+              className="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 disabled:opacity-60 text-slate-950 font-bold text-sm shadow-lg shadow-amber-400/20 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
             >
-              <Lock className="w-4 h-4" />
-              <span>Login to Admin</span>
+              {isLoading ? (
+                <span className="inline-block w-4 h-4 border-2 border-slate-950/30 border-t-slate-950 rounded-full animate-spin" />
+              ) : (
+                <>
+                  <Lock className="w-4 h-4" />
+                  <span>Login to Admin</span>
+                </>
+              )}
             </button>
           </form>
 
@@ -189,7 +207,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
               type="button"
               onClick={() => {
                 setEmail('admin@99hectares.com');
-                setPassword('MasterRera2026!');
+                setPassword('admin123');
               }}
               className="text-amber-400 hover:underline font-mono"
             >

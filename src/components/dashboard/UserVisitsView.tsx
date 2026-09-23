@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { usePlatformStore } from '../../hooks/usePlatformStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
@@ -15,6 +15,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { SiteVisit } from '../../types/models';
+import { visitsService, tokenStorage } from '../../api';
 
 interface UserVisitsViewProps {
   onNavigateRoute: (route: string) => void;
@@ -23,23 +24,76 @@ interface UserVisitsViewProps {
 export const UserVisitsView: React.FC<UserVisitsViewProps> = ({ onNavigateRoute }) => {
   const { state, store } = usePlatformStore();
   const currentUserId = state.currentUser?.id || 1;
-  const userVisits = state.siteVisits.filter((v) => v.user_id === currentUserId);
+  const [apiVisits, setApiVisits] = useState<SiteVisit[]>([]);
+
+  useEffect(() => {
+    if (tokenStorage.getAccess() && currentUserId) {
+      visitsService
+        .listByUser(currentUserId)
+        .then((res) => {
+          if (res && Array.isArray(res.data) && res.data.length > 0) {
+            const mapped: SiteVisit[] = (res.data as any[]).map((v) => ({
+              id: v.id,
+              user_id: v.user_id,
+              agent_id: v.agent_id,
+              property_id: v.property_id,
+              property_title: v.property?.title || 'Property Listing',
+              property_location: v.property?.address || 'Prime Sector',
+              user_name: v.user?.full_name || 'User',
+              user_phone: v.user?.phone || '',
+              requested_date: v.requested_date,
+              visit_date: v.requested_date,
+              time_slot: '11:00 AM - 12:00 PM',
+              status: (v.status as any) || 'REQUESTED',
+              user_notes: v.user_notes || '',
+              agent_notes: v.agent_notes || '',
+              created_at: v.created_at,
+            }));
+            setApiVisits(mapped);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [currentUserId]);
+
+  const storeVisits = state.siteVisits.filter((v) => v.user_id === currentUserId);
+  const userVisits = apiVisits.length > 0 ? apiVisits : storeVisits;
 
   const [visitToCancel, setVisitToCancel] = useState<SiteVisit | null>(null);
   const [reschedulingVisit, setReschedulingVisit] = useState<SiteVisit | null>(null);
   const [newDate, setNewDate] = useState('');
   const [newSlot, setNewSlot] = useState('11:00 AM - 12:00 PM');
 
-  const handleCancelConfirm = (reason?: string) => {
+  const handleCancelConfirm = async (reason?: string) => {
     if (visitToCancel) {
+      if (tokenStorage.getAccess()) {
+        try {
+          await visitsService.updateStatus(visitToCancel.id, {
+            status: 'CANCELLED',
+            cancellation_reason: reason,
+          });
+        } catch (err) {
+          console.error('Failed to cancel visit via API:', err);
+        }
+      }
       store.updateSiteVisitStatus(visitToCancel.id, 'CANCELLED', reason);
       setVisitToCancel(null);
     }
   };
 
-  const handleRescheduleSubmit = (e: React.FormEvent) => {
+  const handleRescheduleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (reschedulingVisit && newDate) {
+      if (tokenStorage.getAccess()) {
+        try {
+          await visitsService.updateStatus(reschedulingVisit.id, {
+            status: 'RESCHEDULED',
+            confirmed_date: newDate,
+          });
+        } catch (err) {
+          console.error('Failed to reschedule visit via API:', err);
+        }
+      }
       store.rescheduleSiteVisit(reschedulingVisit.id, newDate, newSlot);
       setReschedulingVisit(null);
     }

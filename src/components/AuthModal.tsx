@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { X, User, Phone, Mail, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { X, User, Phone, Mail, CheckCircle2, ShieldCheck, AlertCircle } from 'lucide-react';
+import { authService, ApiError } from '../api';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -19,32 +20,82 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [otpStep, setOtpStep] = useState(false);
   const [otpValue, setOtpValue] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [serverHint, setServerHint] = useState<string | null>(null);
 
-  const handleSendOtp = (e: React.FormEvent) => {
+  const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!phoneNumber) return;
-    setOtpStep(true);
+    const cleanPhone = phoneNumber.replace(/\D/g, '');
+    if (cleanPhone.length !== 10) {
+      setError('Please enter a valid 10-digit mobile number');
+      return;
+    }
+    setError('');
+    setIsLoading(true);
+    try {
+      const res = await authService.sendOtp({ identifier: cleanPhone });
+      const otp = (res.data as any)?.otp;
+      if (otp) setServerHint(String(otp));
+      setOtpStep(true);
+    } catch (err: any) {
+      setError(err instanceof ApiError ? err.message : 'Failed to send OTP. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleVerifyOtp = (e: React.FormEvent) => {
+  const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    onLoginSuccess({
-      name: name || 'Investor User',
-      email: `${phoneNumber}@99hectares.com`,
-      phone: `+91 ${phoneNumber}`
-    });
-    onClose();
+    if (!otpValue || otpValue.length < 4) {
+      setError('Please enter the verification code');
+      return;
+    }
+    const cleanPhone = phoneNumber.replace(/\D/g, '');
+    setError('');
+    setIsLoading(true);
+    try {
+      const res = await authService.verifyOtp({
+        identifier: cleanPhone,
+        otp: otpValue,
+        role: 'buyer',
+        full_name: name || undefined,
+      });
+      const user = res.data?.user;
+      onLoginSuccess({
+        name: user?.full_name || name || 'User',
+        email: user?.email || `${cleanPhone}@99hectares.com`,
+        phone: user?.phone || `+91 ${cleanPhone}`,
+      });
+      onClose();
+    } catch (err: any) {
+      setError(err instanceof ApiError ? err.message : 'Invalid verification code.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleEmailSubmit = (e: React.FormEvent) => {
+  const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email) return;
-    onLoginSuccess({
-      name: name || email.split('@')[0],
-      email: email,
-    });
-    onClose();
+    setError('');
+    setIsLoading(true);
+    try {
+      const res = await authService.login({ email, password: password || 'password123' });
+      const user = res.data?.user;
+      onLoginSuccess({
+        name: user?.full_name || name || email.split('@')[0],
+        email: user?.email || email,
+        phone: user?.phone,
+      });
+      onClose();
+    } catch (err: any) {
+      setError(err instanceof ApiError ? err.message : 'Email authentication failed.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -97,6 +148,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </button>
           </div>
 
+          {error && (
+            <div className="mb-4 p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
+              <span>{error}</span>
+            </div>
+          )}
+
           {authMode === 'otp' ? (
             !otpStep ? (
               <form onSubmit={handleSendOtp} className="space-y-3.5 text-xs">
@@ -119,8 +177,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <input
                       type="tel"
                       required
+                      maxLength={10}
                       value={phoneNumber}
-                      onChange={(e) => setPhoneNumber(e.target.value)}
+                      onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ''))}
                       placeholder="98765 43210"
                       className="w-full px-3 py-2 rounded-r-lg border border-slate-200 focus:outline-none focus:border-blue-600"
                     />
@@ -128,33 +187,35 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </div>
                 <button
                   type="submit"
-                  className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition shadow cursor-pointer text-xs"
+                  disabled={isLoading}
+                  className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold rounded-lg transition shadow cursor-pointer text-xs flex items-center justify-center gap-2"
                 >
-                  Get One-Time Password (OTP)
+                  {isLoading ? <span className="inline-block w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : 'Get One-Time Password (OTP)'}
                 </button>
               </form>
             ) : (
               <form onSubmit={handleVerifyOtp} className="space-y-3.5 text-xs animate-in fade-in">
                 <div className="p-2.5 bg-blue-50 rounded-lg text-blue-800 text-[11px] text-center">
-                  OTP sent to +91 {phoneNumber} (Demo code: <strong>1234</strong>)
+                  OTP sent to +91 {phoneNumber} {serverHint && <span className="font-semibold block mt-0.5">Code: {serverHint}</span>}
                 </div>
                 <div>
-                  <label className="block text-slate-600 font-medium mb-1">Enter 4-Digit OTP</label>
+                  <label className="block text-slate-600 font-medium mb-1">Enter 6-Digit OTP</label>
                   <input
                     type="text"
                     required
-                    maxLength={4}
+                    maxLength={6}
                     value={otpValue}
-                    onChange={(e) => setOtpValue(e.target.value)}
-                    placeholder="1234"
+                    onChange={(e) => setOtpValue(e.target.value.replace(/\D/g, ''))}
+                    placeholder="123456"
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 text-center tracking-widest text-lg font-bold focus:outline-none focus:border-blue-600"
                   />
                 </div>
                 <button
                   type="submit"
-                  className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition shadow cursor-pointer text-xs"
+                  disabled={isLoading}
+                  className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold rounded-lg transition shadow cursor-pointer text-xs flex items-center justify-center gap-2"
                 >
-                  Verify &amp; Sign In
+                  {isLoading ? <span className="inline-block w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : 'Verify & Sign In'}
                 </button>
                 <button
                   type="button"
@@ -188,11 +249,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-blue-600"
                 />
               </div>
+              <div>
+                <label className="block text-slate-600 font-medium mb-1">Password</label>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-blue-600"
+                />
+              </div>
               <button
                 type="submit"
-                className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition shadow cursor-pointer text-xs"
+                disabled={isLoading}
+                className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold rounded-lg transition shadow cursor-pointer text-xs flex items-center justify-center gap-2"
               >
-                Sign In with Email
+                {isLoading ? <span className="inline-block w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : 'Sign In with Email'}
               </button>
             </form>
           )}

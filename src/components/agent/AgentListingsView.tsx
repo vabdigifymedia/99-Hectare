@@ -20,6 +20,7 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import { Property, PropertyStatus } from '../../types/models';
+import { propertiesService, tokenStorage } from '../../api';
 
 interface AgentListingsViewProps {
   onNavigateRoute: (route: string) => void;
@@ -65,6 +66,9 @@ export const AgentListingsView: React.FC<AgentListingsViewProps> = ({
 
   const handleConfirmArchive = () => {
     if (propertyToArchive) {
+      if (tokenStorage.getAccessToken()) {
+        propertiesService.update(propertyToArchive.id, { status: 'ARCHIVED' }).catch(() => {});
+      }
       store.updatePropertyStatus(propertyToArchive.id, 'ARCHIVED');
       setPropertyToArchive(null);
     }
@@ -72,6 +76,9 @@ export const AgentListingsView: React.FC<AgentListingsViewProps> = ({
 
   const handleConfirmStatusChange = () => {
     if (statusChangeProperty) {
+      if (tokenStorage.getAccessToken()) {
+        propertiesService.update(statusChangeProperty.property.id, { status: statusChangeProperty.status }).catch(() => {});
+      }
       store.updatePropertyStatus(statusChangeProperty.property.id, statusChangeProperty.status);
       setStatusChangeProperty(null);
     }

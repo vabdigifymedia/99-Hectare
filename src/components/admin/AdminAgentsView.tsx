@@ -18,6 +18,7 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { Agent, VerificationStatus } from '../../types/models';
+import { adminAgentsService, tokenStorage } from '../../api';
 
 export const AdminAgentsView: React.FC = () => {
   const { state, store } = usePlatformStore();
@@ -25,8 +26,64 @@ export const AdminAgentsView: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [agentToSuspend, setAgentToSuspend] = useState<Agent | null>(null);
   const [agentToReject, setAgentToReject] = useState<Agent | null>(null);
+  const [apiAgents, setApiAgents] = useState<Agent[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const filteredAgents = state.agents.filter((ag) => {
+  const fetchAdminAgents = React.useCallback(async () => {
+    if (tokenStorage.getAccess()) {
+      setIsLoading(true);
+      try {
+        const statusParam = filter === 'ALL' ? undefined : filter;
+        const res = await adminAgentsService.list({
+          verification_status: statusParam,
+          search: searchQuery.trim() || undefined,
+        });
+        if (res && Array.isArray(res.data)) {
+          const mapped: Agent[] = res.data.map((ag) => ({
+            id: ag.id,
+            user_id: ag.user_id,
+            agency_name: ag.agency_name || 'Agency',
+            company_name: ag.company_name || ag.agency_name || 'Real Estate Agency',
+            description: ag.description || '',
+            bio: ag.description || '',
+            license_number: ag.license_number || '',
+            experience_years: ag.experience_years || 0,
+            profile_image: ag.profile_image || 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=400&q=80',
+            avatar_url: ag.profile_image || undefined,
+            verification_status: (ag.verification_status as any) || 'PENDING',
+            verification_document: (ag as any).verification_document || undefined,
+            rera_registration_number: ag.rera_registration_number || '',
+            rera_number: ag.rera_registration_number || '',
+            phone: ag.phone || '',
+            email: ag.email || '',
+            website: ag.website || undefined,
+            is_featured: ag.is_featured,
+            is_active: ag.is_active,
+            active_listings_count: ag.active_listings_count || 0,
+            total_leads_count: ag.total_leads_count || 0,
+            rating: ag.rating || 4.8,
+            reviews_count: ag.reviews_count || 0,
+            office_address: 'Prime Commercial Hub',
+            created_at: ag.created_at,
+            updated_at: ag.updated_at,
+          }));
+          setApiAgents(mapped);
+        }
+      } catch (err) {
+        console.error('Failed to fetch admin agents:', err);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+  }, [filter, searchQuery]);
+
+  React.useEffect(() => {
+    fetchAdminAgents();
+  }, [fetchAdminAgents]);
+
+  const sourceAgents = apiAgents.length > 0 ? apiAgents : state.agents;
+
+  const filteredAgents = sourceAgents.filter((ag) => {
     const matchesSearch =
       ag.company_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       ag.rera_number.toLowerCase().includes(searchQuery.toLowerCase());
@@ -36,19 +93,43 @@ export const AdminAgentsView: React.FC = () => {
     return ag.verification_status === filter;
   });
 
-  const handleVerify = (ag: Agent) => {
+  const handleVerify = async (ag: Agent) => {
+    if (tokenStorage.getAccess()) {
+      try {
+        await adminAgentsService.verify(ag.id, { verification_status: 'VERIFIED' });
+        fetchAdminAgents();
+      } catch (err) {
+        console.error('Failed to verify agent via admin API:', err);
+      }
+    }
     store.updateAgentVerificationStatus(ag.id, 'VERIFIED');
   };
 
-  const handleSuspendConfirm = (reason?: string) => {
+  const handleSuspendConfirm = async (reason?: string) => {
     if (agentToSuspend) {
+      if (tokenStorage.getAccess()) {
+        try {
+          await adminAgentsService.verify(agentToSuspend.id, { verification_status: 'SUSPENDED' });
+          fetchAdminAgents();
+        } catch (err) {
+          console.error('Failed to suspend agent via admin API:', err);
+        }
+      }
       store.updateAgentVerificationStatus(agentToSuspend.id, 'SUSPENDED', reason);
       setAgentToSuspend(null);
     }
   };
 
-  const handleRejectConfirm = (reason?: string) => {
+  const handleRejectConfirm = async (reason?: string) => {
     if (agentToReject) {
+      if (tokenStorage.getAccess()) {
+        try {
+          await adminAgentsService.verify(agentToReject.id, { verification_status: 'REJECTED' });
+          fetchAdminAgents();
+        } catch (err) {
+          console.error('Failed to reject agent via admin API:', err);
+        }
+      }
       store.updateAgentVerificationStatus(agentToReject.id, 'REJECTED', reason);
       setAgentToReject(null);
     }

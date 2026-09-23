@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   MarketplaceRoute, 
   MarketplaceProperty, 
@@ -8,6 +8,9 @@ import {
   SortOption 
 } from '../../types/marketplace';
 import { propertyService } from '../../services/propertyService';
+import { propertiesService, projectsService } from '../../api';
+import type { PropertyListParams } from '../../api/types';
+import { mapPropertyResponseToMarketplace, mapProjectResponseToMarketplace } from '../../utils/propertyAdapter';
 import { ListingHero } from './ListingHero';
 import { CategoryTabs } from './CategoryTabs';
 import { ResultsSummary } from './ResultsSummary';
@@ -67,8 +70,84 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 6;
 
+  // Live Backend Data State
+  const [backendItems, setBackendItems] = useState<(MarketplaceProperty | MarketplaceProject)[] | null>(null);
+  const [backendTotal, setBackendTotal] = useState<number | null>(null);
+  const [loadingBackend, setLoadingBackend] = useState<boolean>(false);
+
   // Filter calculation
   const isProjectsRoute = route === 'projects';
+
+  // Live Backend Fetch
+  useEffect(() => {
+    let active = true;
+    setLoadingBackend(true);
+
+    async function loadData() {
+      try {
+        if (isProjectsRoute) {
+          const pParams: any = {
+            page: currentPage,
+            page_size: itemsPerPage,
+          };
+          if (filterState.query) pParams.search = filterState.query;
+          if (filterState.minPrice) pParams.min_price = filterState.minPrice;
+          if (filterState.maxPrice) pParams.max_price = filterState.maxPrice;
+
+          const res = await projectsService.list(pParams);
+          if (active && res && Array.isArray(res.data) && res.data.length > 0) {
+            setBackendItems(res.data.map(mapProjectResponseToMarketplace));
+            setBackendTotal(res.total);
+            setLoadingBackend(false);
+            return;
+          }
+        } else {
+          const params: PropertyListParams = {
+            page: currentPage,
+            page_size: itemsPerPage,
+          };
+          if (filterState.query) params.search = filterState.query;
+          if (filterState.location) params.location = filterState.location;
+          if (route === 'buy') params.listing_type = 'SALE';
+          else if (route === 'rent') params.listing_type = 'RENT';
+
+          if (filterState.propertyTypes && filterState.propertyTypes.length > 0 && filterState.propertyTypes[0] !== 'All') {
+            params.property_type = filterState.propertyTypes[0].toLowerCase();
+          }
+          if (filterState.minPrice) params.min_price = filterState.minPrice;
+          if (filterState.maxPrice) params.max_price = filterState.maxPrice;
+          if (filterState.bhk && filterState.bhk.length > 0) {
+            const bNum = Number(filterState.bhk[0].replace(/\D/g, ''));
+            if (bNum) params.bedrooms = bNum;
+          }
+          if (sortOption === 'price_asc' || sortOption === 'price_desc' || sortOption === 'area_asc' || sortOption === 'area_desc' || sortOption === 'newest') {
+            params.sort_by = sortOption;
+          }
+
+          const res = await propertiesService.list(params);
+          if (active && res && Array.isArray(res.data) && res.data.length > 0) {
+            setBackendItems(res.data.map(mapPropertyResponseToMarketplace));
+            setBackendTotal(res.total);
+            setLoadingBackend(false);
+            return;
+          }
+        }
+      } catch {
+        // Fall back to local filtered dataset
+      }
+
+      if (active) {
+        setBackendItems(null);
+        setBackendTotal(null);
+        setLoadingBackend(false);
+      }
+    }
+
+    loadData();
+    return () => {
+      active = false;
+    };
+  }, [route, filterState, sortOption, currentPage, isProjectsRoute]);
 
   const propertyResults = useMemo(() => {
     if (isProjectsRoute) return { items: [], totalMatched: 0, isFallback: false };
@@ -80,15 +159,18 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
     return propertyService.filterProjects(filterState, sortOption);
   }, [filterState, sortOption, isProjectsRoute]);
 
-  const totalItems = isProjectsRoute ? projectResults.totalMatched : propertyResults.totalMatched;
+  const totalItems = backendTotal !== null ? backendTotal : (isProjectsRoute ? projectResults.totalMatched : propertyResults.totalMatched);
   const allMatchedItems = isProjectsRoute ? projectResults.items : propertyResults.items;
 
   // Pagination slice
   const totalPages = Math.ceil(totalItems / itemsPerPage) || 1;
   const paginatedItems = useMemo(() => {
+    if (backendItems !== null) {
+      return backendItems;
+    }
     const start = (currentPage - 1) * itemsPerPage;
     return allMatchedItems.slice(start, start + itemsPerPage);
-  }, [allMatchedItems, currentPage, itemsPerPage]);
+  }, [backendItems, allMatchedItems, currentPage, itemsPerPage]);
 
   // Compute counts by property type for CategoryTabs
   const typeCounts = useMemo(() => {
@@ -234,7 +316,7 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
               />
             ) : (
               /* Results Cards List */
-              <div className="space-y-4">
+              <div className={`space-y-4 transition-opacity duration-200 ${loadingBackend ? 'opacity-60 pointer-events-none' : 'opacity-100'}`}>
                 {isProjectsRoute ? (
                   (paginatedItems as MarketplaceProject[]).map((proj) => (
                     <ProjectCard

@@ -13,6 +13,7 @@ import {
   Award
 } from 'lucide-react';
 import { AuthUser } from '../../types';
+import { authService, ApiError } from '../../api';
 
 interface AgentLoginPageProps {
   onLoginSuccess: (user: AuthUser) => void;
@@ -27,6 +28,8 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [error, setError] = useState('');
+  const [serverHintOtp, setServerHintOtp] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
   const [countdown, setCountdown] = useState(30);
   const [isResendActive, setIsResendActive] = useState(false);
 
@@ -46,7 +49,7 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
     return () => clearInterval(timer);
   }, [step, countdown]);
 
-  const handlePhoneSubmit = (e: React.FormEvent) => {
+  const handlePhoneSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanPhone = phone.replace(/\D/g, '');
     if (cleanPhone.length !== 10) {
@@ -54,12 +57,24 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
       return;
     }
     setError('');
-    setStep('otp');
-    setCountdown(30);
-    setIsResendActive(false);
-    setTimeout(() => {
-      otpInputsRef.current[0]?.focus();
-    }, 100);
+    setIsLoading(true);
+    try {
+      const res = await authService.sendOtp({ identifier: cleanPhone });
+      const serverOtp = (res.data as any)?.otp;
+      if (serverOtp) {
+        setServerHintOtp(String(serverOtp));
+      }
+      setStep('otp');
+      setCountdown(30);
+      setIsResendActive(false);
+      setTimeout(() => {
+        otpInputsRef.current[0]?.focus();
+      }, 100);
+    } catch (err: any) {
+      setError(err instanceof ApiError ? err.message : 'Failed to send OTP. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleOtpChange = (index: number, value: string) => {
@@ -83,7 +98,7 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
     }
   };
 
-  const handleVerifyOtp = (e?: React.FormEvent) => {
+  const handleVerifyOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const entered = otp.join('');
     if (entered.length < 6) {
@@ -91,24 +106,47 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
       return;
     }
 
-    const agentUser: AuthUser = {
-      name: 'Vikram Sharma',
-      email: 'vikram.sharma@horizonrealty.in',
-      role: 'agent',
-      phone: `+91 ${phone}`
-    };
-
-    onLoginSuccess(agentUser);
-    onNavigateRoute('/agent/dashboard');
+    setError('');
+    setIsLoading(true);
+    try {
+      const cleanPhone = phone.replace(/\D/g, '');
+      const res = await authService.verifyOtp({ identifier: cleanPhone, otp: entered, role: 'agent' });
+      const user = res.data?.user;
+      const agentUser: AuthUser = {
+        name: user?.full_name || 'Agent Partner',
+        email: user?.email || `${cleanPhone}@99hectares.com`,
+        role: 'agent',
+        phone: user?.phone || `+91 ${cleanPhone}`,
+      };
+      onLoginSuccess(agentUser);
+      onNavigateRoute('/agent/dashboard');
+    } catch (err: any) {
+      setError(err instanceof ApiError ? err.message : 'Invalid OTP. Please check and try again.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleResend = () => {
+  const handleResend = async () => {
     if (!isResendActive) return;
-    setCountdown(30);
-    setIsResendActive(false);
-    setOtp(['', '', '', '', '', '']);
     setError('');
-    otpInputsRef.current[0]?.focus();
+    setIsLoading(true);
+    try {
+      const cleanPhone = phone.replace(/\D/g, '');
+      const res = await authService.sendOtp({ identifier: cleanPhone });
+      const serverOtp = (res.data as any)?.otp;
+      if (serverOtp) {
+        setServerHintOtp(String(serverOtp));
+      }
+      setCountdown(30);
+      setIsResendActive(false);
+      setOtp(['', '', '', '', '', '']);
+      otpInputsRef.current[0]?.focus();
+    } catch (err: any) {
+      setError(err instanceof ApiError ? err.message : 'Failed to resend OTP.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -233,10 +271,17 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
 
                 <button
                   type="submit"
-                  className="w-full py-3.5 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+                  disabled={isLoading}
+                  className="w-full py-3.5 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-semibold text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
                 >
-                  <span>Continue to Verification</span>
-                  <ArrowRight className="w-4 h-4" />
+                  {isLoading ? (
+                    <span className="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  ) : (
+                    <>
+                      <span>Continue to Verification</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
                 </button>
               </form>
             ) : (
@@ -276,18 +321,31 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
                       />
                     ))}
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-2">
-                    Hint: Enter <span className="font-mono text-slate-600">123456</span> to enter Agent Dashboard.
-                  </p>
+                  {serverHintOtp ? (
+                    <p className="text-[11px] text-blue-600 mt-2 font-medium bg-blue-50 py-1 px-2 rounded-lg border border-blue-100">
+                      Dev test OTP: <span className="font-mono font-bold tracking-wider">{serverHintOtp}</span> (auto-received)
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-slate-400 mt-2">
+                      Enter the 6-digit verification code sent to your registered phone.
+                    </p>
+                  )}
                 </div>
 
                 <button
                   type="button"
+                  disabled={isLoading}
                   onClick={() => handleVerifyOtp()}
-                  className="w-full py-3.5 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+                  className="w-full py-3.5 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-semibold text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
                 >
-                  <Lock className="w-4 h-4" />
-                  <span>Access Agent Dashboard</span>
+                  {isLoading ? (
+                    <span className="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  ) : (
+                    <>
+                      <Lock className="w-4 h-4" />
+                      <span>Access Agent Dashboard</span>
+                    </>
+                  )}
                 </button>
 
                 <div className="flex items-center justify-between text-xs text-slate-500 pt-2">

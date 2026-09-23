@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Search, MapPin, X, ArrowRight } from 'lucide-react';
 import { POPULAR_LOCATIONS } from '../../data/marketplaceData';
+import { locationsService } from '../../api';
 
 interface PropertySearchBarProps {
   initialQuery?: string;
@@ -18,6 +19,16 @@ export const PropertySearchBar: React.FC<PropertySearchBarProps> = ({
   const [query, setQuery] = useState(initialQuery);
   const [selectedLocation, setSelectedLocation] = useState(initialLocation);
   const [showLocationDropdown, setShowLocationDropdown] = useState(false);
+  const [locations, setLocations] = useState<string[]>(POPULAR_LOCATIONS);
+
+  useEffect(() => {
+    locationsService.listCities().then((res) => {
+      if (res && Array.isArray(res.data) && res.data.length > 0) {
+        const cityNames = res.data.map((c) => c.name);
+        setLocations(Array.from(new Set([...cityNames, ...POPULAR_LOCATIONS])));
+      }
+    }).catch(() => {});
+  }, []);
 
   useEffect(() => {
     setQuery(initialQuery);
@@ -80,7 +91,7 @@ export const PropertySearchBar: React.FC<PropertySearchBarProps> = ({
                     Popular Locations
                   </div>
                   <div className="max-h-56 overflow-y-auto space-y-0.5">
-                    {POPULAR_LOCATIONS.map((loc) => (
+                    {locations.map((loc) => (
                       <button
                         key={loc}
                         type="button"

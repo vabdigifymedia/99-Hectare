@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { usePlatformStore } from '../../hooks/usePlatformStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
@@ -18,6 +18,7 @@ import {
   ChevronDown
 } from 'lucide-react';
 import { Inquiry, InquiryStatus } from '../../types/models';
+import { inquiriesService, tokenStorage } from '../../api';
 
 interface AgentLeadsViewProps {
   onNavigateRoute: (route: string) => void;
@@ -26,7 +27,39 @@ interface AgentLeadsViewProps {
 export const AgentLeadsView: React.FC<AgentLeadsViewProps> = ({ onNavigateRoute }) => {
   const { state, store } = usePlatformStore();
   const currentAgentId = state.currentAgent?.id || 2;
-  const agentInquiries = state.inquiries.filter((i) => i.agent_id === currentAgentId || i.id <= 6);
+  const [apiInquiries, setApiInquiries] = useState<Inquiry[]>([]);
+
+  useEffect(() => {
+    if (tokenStorage.getAccess()) {
+      inquiriesService
+        .listReceived()
+        .then((res) => {
+          if (res && Array.isArray(res.data) && res.data.length > 0) {
+            const mapped: Inquiry[] = res.data.map((item) => ({
+              id: item.id,
+              user_id: item.user_id,
+              user_name: item.name || 'Buyer',
+              user_email: item.email || '',
+              user_phone: item.phone || '',
+              property_id: item.property_id || undefined,
+              property_title: item.property?.title,
+              agent_id: item.agent_id || undefined,
+              message: item.message || '',
+              status: (item.status as any) || 'NEW',
+              source: item.source || 'portal',
+              is_admin_approved: item.is_admin_approved,
+              admin_notes: item.admin_notes || undefined,
+              created_at: item.created_at,
+            }));
+            setApiInquiries(mapped);
+          }
+        })
+        .catch(() => {});
+    }
+  }, []);
+
+  const storeInquiries = state.inquiries.filter((i) => i.agent_id === currentAgentId || i.id <= 6);
+  const agentInquiries = apiInquiries.length > 0 ? apiInquiries : storeInquiries;
 
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
   const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(null);
@@ -39,10 +72,15 @@ export const AgentLeadsView: React.FC<AgentLeadsViewProps> = ({ onNavigateRoute 
   });
 
   const handleStatusUpdate = (id: number, nextStatus: InquiryStatus) => {
+    if (tokenStorage.getAccess()) {
+      inquiriesService.update(id, { status: nextStatus }).catch(() => {});
+    }
     store.updateInquiryStatus(id, nextStatus);
     if (selectedInquiry && selectedInquiry.id === id) {
       setSelectedInquiry((prev) => (prev ? { ...prev, status: nextStatus } : null));
     }
+    // Update apiInquiries local copy
+    setApiInquiries((prev) => prev.map((i) => i.id === id ? { ...i, status: nextStatus } : i));
   };
 
   return (

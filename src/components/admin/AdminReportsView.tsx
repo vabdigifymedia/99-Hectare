@@ -15,14 +15,58 @@ import {
   Check
 } from 'lucide-react';
 import { Report, ReportStatus } from '../../types/models';
+import { adminReportsService, tokenStorage } from '../../api';
 
 export const AdminReportsView: React.FC = () => {
   const { state, store } = usePlatformStore();
   const [filter, setFilter] = useState<string>('ALL');
   const [selectedReport, setSelectedReport] = useState<Report | null>(null);
   const [resolutionText, setResolutionText] = useState('');
+  const [apiReports, setApiReports] = useState<Report[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const filteredReports = state.reports.filter((r) => {
+  const fetchAdminReports = React.useCallback(async () => {
+    if (tokenStorage.getAccess()) {
+      setIsLoading(true);
+      try {
+        const statusParam = filter === 'ALL' ? undefined : filter;
+        const res = await adminReportsService.list({ status: statusParam });
+        if (res && Array.isArray(res.data)) {
+          const mapped: Report[] = res.data.map((r) => ({
+            id: r.id,
+            reporter_id: r.reporter_id,
+            reporter_name: 'Verified User',
+            property_id: r.property_id || undefined,
+            reported_property_title: 'Reported Property / Entity',
+            agent_id: r.agent_id || undefined,
+            builder_id: r.builder_id || undefined,
+            reported_user_id: r.reported_user_id || undefined,
+            reason: (r.reason as any) || 'MISLEADING_INFORMATION',
+            description: r.description || '',
+            status: (r.status as any) || 'OPEN',
+            resolution_notes: r.admin_notes || undefined,
+            resolved_by: r.resolved_by || undefined,
+            resolved_at: r.resolved_at || undefined,
+            created_at: r.created_at,
+            updated_at: r.updated_at,
+          }));
+          setApiReports(mapped);
+        }
+      } catch (err) {
+        console.error('Failed to fetch admin reports:', err);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+  }, [filter]);
+
+  React.useEffect(() => {
+    fetchAdminReports();
+  }, [fetchAdminReports]);
+
+  const sourceReports = apiReports.length > 0 ? apiReports : state.reports;
+
+  const filteredReports = sourceReports.filter((r) => {
     if (filter === 'ALL') return true;
     return r.status === filter;
   });
@@ -32,9 +76,17 @@ export const AdminReportsView: React.FC = () => {
     setResolutionText(rep.resolution_notes || 'Investigated property documents and verified seller compliance.');
   };
 
-  const handleResolveSubmit = (e: React.FormEvent) => {
+  const handleResolveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedReport) {
+      if (tokenStorage.getAccess()) {
+        try {
+          await adminReportsService.resolve(selectedReport.id, { admin_notes: resolutionText });
+          fetchAdminReports();
+        } catch (err) {
+          console.error('Failed to resolve report via admin API:', err);
+        }
+      }
       store.resolveReport(selectedReport.id, resolutionText);
       setSelectedReport(null);
     }

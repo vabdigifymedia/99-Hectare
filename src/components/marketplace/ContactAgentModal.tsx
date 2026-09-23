@@ -12,6 +12,7 @@ import {
   Building
 } from 'lucide-react';
 import { MarketplaceProperty, MarketplaceProject } from '../../types/marketplace';
+import { inquiriesService, visitsService } from '../../api';
 
 interface ContactAgentModalProps {
   item: MarketplaceProperty | MarketplaceProject | null;
@@ -41,9 +42,36 @@ export const ContactAgentModal: React.FC<ContactAgentModalProps> = ({
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [inquiryId, setInquiryId] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const id = `99H-${Math.floor(100000 + Math.random() * 900000)}`;
+    let id = `99H-${Math.floor(100000 + Math.random() * 900000)}`;
+
+    const idNum = Number(item.id);
+    try {
+      const res = await inquiriesService.create({
+        property_id: !isProject && !isNaN(idNum) ? idNum : undefined,
+        project_id: isProject && !isNaN(idNum) ? idNum : undefined,
+        name: fullName.trim(),
+        phone: phone.trim(),
+        email: email.trim() || undefined,
+        message: `${message.trim()}${needLoanHelp ? ' [Needs Home Loan Assistance]' : ''}${isInstantCallback ? ' [Requested Instant Callback]' : ''}`,
+        source: 'web',
+      });
+      if (res && res.data && res.data.id) {
+        id = `99H-INQ-${res.data.id}`;
+      }
+
+      if (visitDate && !isNaN(idNum) && !isProject) {
+        visitsService.create({
+          property_id: idNum,
+          requested_date: new Date(visitDate).toISOString(),
+          user_notes: `Requested by ${fullName.trim()} (${phone.trim()})`,
+        }).catch(() => {});
+      }
+    } catch {
+      // Fallback
+    }
+
     setInquiryId(id);
     setIsSubmitted(true);
   };

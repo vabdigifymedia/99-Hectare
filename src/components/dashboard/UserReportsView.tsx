@@ -4,25 +4,79 @@ import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { AlertCircle, Plus, X, ShieldAlert } from 'lucide-react';
 import { Report } from '../../types/models';
+import { reportsService, tokenStorage, ApiError } from '../../api';
 
 export const UserReportsView: React.FC = () => {
   const { state, store } = usePlatformStore();
   const currentUserId = state.currentUser?.id || 1;
-  const userReports = state.reports.filter((r) => r.reported_by === currentUserId);
+  const [apiReports, setApiReports] = useState<Report[]>([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const fetchMyReports = React.useCallback(() => {
+    if (tokenStorage.getAccess()) {
+      reportsService
+        .listMine()
+        .then((res) => {
+          if (res && Array.isArray(res.data) && res.data.length > 0) {
+            const mapped: Report[] = res.data.map((r) => ({
+              id: r.id,
+              reporter_id: r.reporter_id,
+              reporter_name: state.currentUser?.full_name || 'Me',
+              property_id: r.property_id || undefined,
+              reported_property_title: 'Reported Listing',
+              agent_id: r.agent_id || undefined,
+              builder_id: r.builder_id || undefined,
+              reported_user_id: r.reported_user_id || undefined,
+              reason: (r.reason as any) || 'MISLEADING_INFORMATION',
+              description: r.description || '',
+              status: (r.status as any) || 'OPEN',
+              resolution_notes: r.admin_notes || undefined,
+              resolved_by: r.resolved_by || undefined,
+              resolved_at: r.resolved_at || undefined,
+              created_at: r.created_at,
+              updated_at: r.updated_at,
+            }));
+            setApiReports(mapped);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [state.currentUser?.full_name]);
+
+  React.useEffect(() => {
+    fetchMyReports();
+  }, [fetchMyReports]);
+
+  const storeReports = state.reports.filter((r) => r.reported_by === currentUserId || r.reporter_id === currentUserId);
+  const userReports = apiReports.length > 0 ? apiReports : storeReports;
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [reason, setReason] = useState('MISLEADING_INFORMATION');
   const [description, setDescription] = useState('');
   const [propertyId, setPropertyId] = useState<number>(1);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setIsSubmitting(true);
+    if (tokenStorage.getAccess()) {
+      try {
+        await reportsService.create({
+          property_id: propertyId,
+          reason,
+          description,
+        });
+        fetchMyReports();
+      } catch (err) {
+        console.error('Failed to submit report via API:', err);
+      }
+    }
     store.addReport({
       property_id: propertyId,
       reported_property_title: state.properties.find((p) => p.id === propertyId)?.title || 'Property Listing',
       reason,
       description,
     });
+    setIsSubmitting(false);
     setIsModalOpen(false);
     setDescription('');
     alert('Report submitted to Trust & Safety moderation.');

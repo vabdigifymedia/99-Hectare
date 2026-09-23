@@ -17,11 +17,48 @@ import {
   Edit3
 } from 'lucide-react';
 import { SiteVisit, SiteVisitStatus } from '../../types/models';
+import { visitsService, tokenStorage } from '../../api';
 
 export const AgentVisitsView: React.FC = () => {
   const { state, store } = usePlatformStore();
   const currentAgentId = state.currentAgent?.id || 2;
-  const agentVisits = state.siteVisits.filter((v) => v.agent_id === currentAgentId || v.id <= 4);
+  const [apiVisits, setApiVisits] = useState<SiteVisit[]>([]);
+
+  React.useEffect(() => {
+    if (tokenStorage.getAccess() && currentAgentId) {
+      visitsService
+        .listByAgent(currentAgentId)
+        .then((res) => {
+          if (res && res.data) {
+            const items = Array.isArray((res.data as any).items) ? (res.data as any).items : [];
+            if (items.length > 0) {
+              const mapped: SiteVisit[] = items.map((v: any) => ({
+                id: v.id,
+                user_id: v.user_id,
+                agent_id: currentAgentId,
+                property_id: v.property_id,
+                property_title: v.property?.title || 'Property Listing',
+                property_location: v.property?.address || 'Prime Sector',
+                user_name: v.user?.full_name || 'Buyer',
+                user_phone: v.user?.phone || '',
+                requested_date: v.requested_date,
+                visit_date: v.requested_date,
+                time_slot: '11:00 AM - 12:00 PM',
+                status: (v.status as any) || 'REQUESTED',
+                user_notes: v.user_notes || '',
+                agent_notes: v.agent_notes || '',
+                created_at: v.created_at,
+              }));
+              setApiVisits(mapped);
+            }
+          }
+        })
+        .catch(() => {});
+    }
+  }, [currentAgentId]);
+
+  const storeVisits = state.siteVisits.filter((v) => v.agent_id === currentAgentId || v.id <= 4);
+  const agentVisits = apiVisits.length > 0 ? apiVisits : storeVisits;
 
   const [filter, setFilter] = useState<'ALL' | 'UPCOMING' | 'COMPLETED'>('ALL');
   const [editingNotesVisit, setEditingNotesVisit] = useState<SiteVisit | null>(null);
@@ -34,17 +71,41 @@ export const AgentVisitsView: React.FC = () => {
     return true;
   });
 
-  const handleConfirmVisit = (visitId: number) => {
+  const handleConfirmVisit = async (visitId: number) => {
+    if (tokenStorage.getAccess()) {
+      try {
+        await visitsService.updateStatus(visitId, { status: 'CONFIRMED' });
+      } catch (err) {
+        console.error('Failed to confirm visit via API:', err);
+      }
+    }
     store.updateSiteVisitStatus(visitId, 'CONFIRMED');
   };
 
-  const handleMarkCompleted = (visitId: number) => {
+  const handleMarkCompleted = async (visitId: number) => {
+    if (tokenStorage.getAccess()) {
+      try {
+        await visitsService.updateStatus(visitId, { status: 'COMPLETED' });
+      } catch (err) {
+        console.error('Failed to mark visit completed via API:', err);
+      }
+    }
     store.updateSiteVisitStatus(visitId, 'COMPLETED');
   };
 
-  const handleSaveNotes = (e: React.FormEvent) => {
+  const handleSaveNotes = async (e: React.FormEvent) => {
     e.preventDefault();
     if (editingNotesVisit) {
+      if (tokenStorage.getAccess()) {
+        try {
+          await visitsService.updateStatus(editingNotesVisit.id, {
+            status: editingNotesVisit.status,
+            agent_notes: agentNoteText,
+          });
+        } catch (err) {
+          console.error('Failed to save visit notes via API:', err);
+        }
+      }
       store.updateSiteVisitStatus(
         editingNotesVisit.id,
         editingNotesVisit.status,
@@ -55,8 +116,18 @@ export const AgentVisitsView: React.FC = () => {
     }
   };
 
-  const handleCancelConfirm = (reason?: string) => {
+  const handleCancelConfirm = async (reason?: string) => {
     if (visitToCancel) {
+      if (tokenStorage.getAccess()) {
+        try {
+          await visitsService.updateStatus(visitToCancel.id, {
+            status: 'CANCELLED',
+            cancellation_reason: reason,
+          });
+        } catch (err) {
+          console.error('Failed to cancel visit via API:', err);
+        }
+      }
       store.updateSiteVisitStatus(visitToCancel.id, 'CANCELLED', reason);
       setVisitToCancel(null);
     }

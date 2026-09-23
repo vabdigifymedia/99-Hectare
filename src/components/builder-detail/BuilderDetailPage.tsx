@@ -13,6 +13,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { MARKETPLACE_PROJECTS, MARKETPLACE_PROPERTIES } from '../../data/marketplaceData';
+import { buildersService, BuilderResponse } from '../../api';
 
 interface BuilderDetailPageProps {
   slug: string | null;
@@ -89,13 +90,39 @@ export const BuilderDetailPage: React.FC<BuilderDetailPageProps> = ({
   onNavigateRoute,
   onNavigateHome
 }) => {
+  const [apiBuilder, setApiBuilder] = React.useState<BuilderResponse | null>(null);
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
+    const builderId = Number(slug);
+    if (!isNaN(builderId) && builderId > 0) {
+      buildersService
+        .get(builderId)
+        .then((res) => {
+          if (res?.data) {
+            setApiBuilder(res.data);
+          }
+        })
+        .catch(() => {});
+    }
   }, [slug]);
 
   const cleanSlug = (slug || 'dlf').toLowerCase();
   const matchedKey = Object.keys(BUILDER_PROFILES).find(k => cleanSlug.includes(k) || k.includes(cleanSlug)) || 'dlf';
-  const builder = BUILDER_PROFILES[matchedKey];
+  const fallbackBuilder = BUILDER_PROFILES[matchedKey];
+
+  const builder: BuilderInfo = apiBuilder ? {
+    name: apiBuilder.company_name,
+    slug: String(apiBuilder.id),
+    founded: apiBuilder.established_year ? String(apiBuilder.established_year) : '1995',
+    hq: 'India',
+    totalProjects: apiBuilder.projects_count || 10,
+    ongoingProjects: 4,
+    deliveredSqFt: '50+ Million sq.ft',
+    tagline: 'Building luxury spaces',
+    about: apiBuilder.description || fallbackBuilder.about,
+    logo: apiBuilder.logo || fallbackBuilder.logo,
+  } : fallbackBuilder;
 
   // Find associated projects
   const associatedProjects = MARKETPLACE_PROJECTS.filter(p => 

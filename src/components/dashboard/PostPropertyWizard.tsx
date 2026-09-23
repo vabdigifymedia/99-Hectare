@@ -22,6 +22,7 @@ import {
   Trash2
 } from 'lucide-react';
 import { PropertyType, ListingType, AreaUnit, FurnishingStatus, DirectionFacing, ConstructionStatus } from '../../types/models';
+import { propertiesService, tokenStorage } from '../../api';
 
 interface PostPropertyWizardProps {
   onCancel: () => void;
@@ -189,10 +190,76 @@ export const PostPropertyWizard: React.FC<PostPropertyWizardProps> = ({
     setCurrentStep((prev) => Math.max(prev - 1, 1));
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     setIsSubmitting(true);
+    let createdBackendId: number | undefined = undefined;
+
+    if (tokenStorage.getAccess()) {
+      try {
+        const payload: any = {
+          title: title || `${propertyType.toUpperCase()} in ${locationData.localityName || 'Gurugram'}`,
+          description: description || undefined,
+          property_type: propertyType,
+          listing_type: listingType.toUpperCase() === 'RENT' ? 'RENT' : 'SALE',
+          price: Number(price) || 10000000,
+          price_per_sqft: Number(pricePerSqft) || undefined,
+          maintenance_charge: Number(maintenanceCharge) || undefined,
+          security_deposit: Number(securityDeposit) || undefined,
+          booking_amount: Number(bookingAmount) || undefined,
+          is_price_negotiable: isPriceNegotiable,
+          carpet_area: Number(carpetArea) || undefined,
+          built_up_area: Number(builtUpArea) || undefined,
+          super_built_up_area: Number(superBuiltUpArea) || undefined,
+          plot_area: Number(plotArea) || undefined,
+          area_unit: areaUnit || 'SQFT',
+          bedrooms: bedrooms || undefined,
+          bathrooms: bathrooms || undefined,
+          balconies: balconies || undefined,
+          floor_number: floorNumber || undefined,
+          total_floors: totalFloors || undefined,
+          furnishing_status: furnishingStatus || undefined,
+          facing: facing || undefined,
+          parking_spaces: parkingSpaces || undefined,
+          property_age: propertyAge || undefined,
+          year_built: yearBuilt || undefined,
+          construction_status: constructionStatus || undefined,
+          possession_date: possessionDate || undefined,
+          country_id: locationData.countryId || undefined,
+          state_id: locationData.stateId || undefined,
+          city_id: locationData.cityId || undefined,
+          locality_id: locationData.localityId || undefined,
+          sub_locality_id: locationData.subLocalityId || undefined,
+          address: address || undefined,
+          landmark: landmark || undefined,
+          pincode: pincode || undefined,
+          rera_number: reraNumber || undefined,
+          ownership_type: ownershipType || undefined,
+        };
+
+        const res = await propertiesService.create(payload);
+        if (res?.data?.id) {
+          createdBackendId = res.data.id;
+          if (selectedAmenities.length > 0) {
+            propertiesService.setAmenities(res.data.id, { amenity_ids: selectedAmenities }).catch(() => {});
+          }
+          if (images.length > 0) {
+            images.forEach((imgUrl, i) => {
+              propertiesService.addMedia(res.data.id, {
+                media_type: 'IMAGE',
+                url: imgUrl,
+                is_primary: i === primaryImageIndex,
+                sort_order: i,
+              }).catch(() => {});
+            });
+          }
+        }
+      } catch (err) {
+        console.error('Failed to post property to backend API:', err);
+      }
+    }
 
     const newProperty = store.addProperty({
+      id: createdBackendId,
       title: title || `${propertyType.toUpperCase()} in ${locationData.localityName || 'Gurugram'}`,
       description,
       property_type: propertyType,
@@ -270,10 +337,8 @@ export const PostPropertyWizard: React.FC<PostPropertyWizardProps> = ({
         : undefined,
     });
 
-    setTimeout(() => {
-      setIsSubmitting(false);
-      setSubmitSuccess(true);
-    }, 600);
+    setIsSubmitting(false);
+    setSubmitSuccess(true);
   };
 
   if (submitSuccess) {

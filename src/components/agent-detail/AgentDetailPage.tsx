@@ -13,6 +13,7 @@ import {
   Home
 } from 'lucide-react';
 import { MARKETPLACE_PROPERTIES } from '../../data/marketplaceData';
+import { agentsService, AgentResponse } from '../../api';
 
 interface AgentDetailPageProps {
   slug: string | null;
@@ -25,15 +26,28 @@ export const AgentDetailPage: React.FC<AgentDetailPageProps> = ({
   onNavigateRoute,
   onNavigateHome
 }) => {
+  const [apiAgent, setApiAgent] = React.useState<AgentResponse | null>(null);
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
+    const agentId = Number(slug);
+    if (!isNaN(agentId) && agentId > 0) {
+      agentsService
+        .get(agentId)
+        .then((res) => {
+          if (res?.data) {
+            setApiAgent(res.data);
+          }
+        })
+        .catch(() => {});
+    }
   }, [slug]);
 
-  const agentName = 'Rohit Malhotra';
-  const agency = 'Horizon Luxury Advisory Partners';
-  const reraId = 'HRERA-PKL-GGM-AGN-0892';
-  const phone = '+91 98111 22334';
-  const whatsapp = '+91 98111 22334';
+  const agentName = apiAgent?.agency_name || 'Rohit Malhotra';
+  const agency = apiAgent?.agency_name || 'Horizon Luxury Advisory Partners';
+  const reraId = apiAgent?.rera_registration_number || 'HRERA-PKL-GGM-AGN-0892';
+  const phone = apiAgent?.phone || '+91 98111 22334';
+  const whatsapp = apiAgent?.phone || '+91 98111 22334';
 
   const agentProperties = MARKETPLACE_PROPERTIES.slice(0, 3);
 

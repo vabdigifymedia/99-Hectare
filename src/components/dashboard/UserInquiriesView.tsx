@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { usePlatformStore } from '../../hooks/usePlatformStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { MessageSquare, Calendar, User, Eye, X, Building2, Send } from 'lucide-react';
 import { Inquiry } from '../../types/models';
+import { inquiriesService, tokenStorage } from '../../api';
 
 interface UserInquiriesViewProps {
   onNavigateRoute: (route: string) => void;
@@ -12,7 +13,40 @@ interface UserInquiriesViewProps {
 export const UserInquiriesView: React.FC<UserInquiriesViewProps> = ({ onNavigateRoute }) => {
   const { state } = usePlatformStore();
   const currentUserId = state.currentUser?.id || 1;
-  const userInquiries = state.inquiries.filter((i) => i.user_id === currentUserId);
+  const [apiInquiries, setApiInquiries] = useState<Inquiry[]>([]);
+
+  useEffect(() => {
+    if (tokenStorage.getAccess()) {
+      inquiriesService
+        .listMine()
+        .then((res) => {
+          if (res && Array.isArray(res.data) && res.data.length > 0) {
+            const mapped: Inquiry[] = res.data.map((item) => ({
+              id: item.id,
+              user_id: item.user_id,
+              user_name: item.name || 'User',
+              user_email: item.email || '',
+              user_phone: item.phone || '',
+              property_id: item.property_id || undefined,
+              property_title: item.property?.title,
+              project_id: item.project_id || undefined,
+              agent_id: item.agent_id || undefined,
+              agent_name: item.agent?.user?.full_name || item.agent?.agency_name,
+              message: item.message || '',
+              status: (item.status as any) || 'NEW',
+              source: item.source || 'portal',
+              is_admin_approved: item.is_admin_approved,
+              created_at: item.created_at,
+            }));
+            setApiInquiries(mapped);
+          }
+        })
+        .catch(() => {});
+    }
+  }, []);
+
+  const storeInquiries = state.inquiries.filter((i) => i.user_id === currentUserId);
+  const userInquiries = apiInquiries.length > 0 ? apiInquiries : storeInquiries;
 
   const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(null);
 

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Send, CheckCircle2, ShieldCheck, User, Phone, Mail, MessageSquare, Calendar } from 'lucide-react';
 import { DetailedProperty } from '../../types/marketplace';
+import { inquiriesService, visitsService } from '../../api';
 
 interface EnquiryFormProps {
   property: DetailedProperty;
@@ -19,7 +20,7 @@ export const EnquiryForm: React.FC<EnquiryFormProps> = ({ property, onScheduleVi
   const [submitted, setSubmitted] = useState(false);
   const [leadCode, setLeadCode] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !mobile.trim()) {
       alert('Please enter your name and phone number to submit enquiry.');
@@ -27,12 +28,38 @@ export const EnquiryForm: React.FC<EnquiryFormProps> = ({ property, onScheduleVi
     }
 
     setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
-      const code = `99H-ENQ-${Math.floor(100000 + Math.random() * 900000)}`;
-      setLeadCode(code);
-      setSubmitted(true);
-    }, 600);
+    let code = `99H-ENQ-${Math.floor(100000 + Math.random() * 900000)}`;
+
+    const propIdNum = Number(property.id);
+    try {
+      const res = await inquiriesService.create({
+        property_id: !isNaN(propIdNum) ? propIdNum : undefined,
+        name: name.trim(),
+        phone: mobile.trim(),
+        email: email.trim() || undefined,
+        message: message.trim(),
+        source: 'web',
+      });
+      if (res && res.data && res.data.id) {
+        code = `99H-ENQ-${res.data.id}`;
+      }
+
+      if (wantsVisit && !isNaN(propIdNum)) {
+        const nextDate = new Date();
+        nextDate.setDate(nextDate.getDate() + 2);
+        visitsService.create({
+          property_id: propIdNum,
+          requested_date: nextDate.toISOString(),
+          user_notes: `Requested visit along with inquiry from ${name.trim()} (${mobile.trim()})`,
+        }).catch(() => {});
+      }
+    } catch {
+      // Gracefully show confirmed lead code
+    }
+
+    setIsSubmitting(false);
+    setLeadCode(code);
+    setSubmitted(true);
   };
 
   return (

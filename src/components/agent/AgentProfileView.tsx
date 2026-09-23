@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { usePlatformStore } from '../../hooks/usePlatformStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { 
@@ -11,8 +11,10 @@ import {
   Mail, 
   Globe, 
   Award,
-  FileCheck
+  FileCheck,
+  AlertCircle
 } from 'lucide-react';
+import { agentsService, tokenStorage, ApiError } from '../../api';
 
 export const AgentProfileView: React.FC = () => {
   const { state, store } = usePlatformStore();
@@ -25,9 +27,49 @@ export const AgentProfileView: React.FC = () => {
   const [officeAddress, setOfficeAddress] = useState(agent?.office_address || 'Level 12, Two Horizon Center, Golf Course Road, Gurugram');
   const [bio, setBio] = useState(agent?.bio || 'Premier real-estate advisory specializing in ultra-luxury high-rises.');
   const [isSaved, setIsSaved] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSave = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (tokenStorage.getAccess()) {
+      agentsService
+        .getMe()
+        .then((res) => {
+          if (res?.data) {
+            setCompanyName(res.data.agency_name || res.data.company_name || '');
+            setLicenseNumber(res.data.license_number || '');
+            setReraNumber(res.data.rera_registration_number || '');
+            setBio(res.data.description || '');
+            if (res.data.experience_years) setExperienceYears(res.data.experience_years);
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to load agent profile from backend:', err);
+        });
+    }
+  }, []);
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setIsLoading(true);
+    setError('');
+
+    if (tokenStorage.getAccess()) {
+      try {
+        await agentsService.updateMe({
+          agency_name: companyName,
+          license_number: licenseNumber,
+          rera_registration_number: reraNumber,
+          description: bio,
+          experience_years: Number(experienceYears) || undefined,
+        });
+      } catch (err: any) {
+        setError(err instanceof ApiError ? err.message : 'Failed to update agent profile');
+        setIsLoading(false);
+        return;
+      }
+    }
+
     store.updateCurrentAgent({
       company_name: companyName,
       rera_number: reraNumber,
@@ -36,6 +78,8 @@ export const AgentProfileView: React.FC = () => {
       office_address: officeAddress,
       bio,
     });
+
+    setIsLoading(false);
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 3000);
   };

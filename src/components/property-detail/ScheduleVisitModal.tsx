@@ -11,6 +11,7 @@ import {
   ShieldCheck 
 } from 'lucide-react';
 import { DetailedProperty } from '../../types/marketplace';
+import { visitsService, inquiriesService } from '../../api';
 
 interface ScheduleVisitModalProps {
   property: DetailedProperty;
@@ -58,17 +59,41 @@ export const ScheduleVisitModal: React.FC<ScheduleVisitModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !phone.trim()) {
       alert('Please fill in your name and phone number to confirm the visit.');
       return;
     }
     setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
-      setIsConfirmed(true);
-    }, 600);
+
+    const propIdNum = Number(property.id);
+    if (!isNaN(propIdNum)) {
+      try {
+        await visitsService.create({
+          property_id: propIdNum,
+          requested_date: `${selectedDate}T10:00:00`,
+          user_notes: `Requested by ${name.trim()} (${phone.trim()}), slot: ${selectedTime}, type: ${visitType}`,
+        });
+      } catch {
+        // Fallback
+      }
+
+      try {
+        await inquiriesService.create({
+          property_id: propIdNum,
+          name: name.trim(),
+          phone: phone.trim(),
+          message: `Site visit scheduled for ${selectedDate} at ${selectedTime} (${visitType})`,
+          source: 'web',
+        });
+      } catch {
+        // Fallback
+      }
+    }
+
+    setIsSubmitting(false);
+    setIsConfirmed(true);
   };
 
   const handleReset = () => {

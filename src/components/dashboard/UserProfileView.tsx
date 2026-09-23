@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { usePlatformStore } from '../../hooks/usePlatformStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { 
@@ -11,8 +11,10 @@ import {
   CheckCircle2, 
   MapPin,
   Lock,
-  Calendar
+  Calendar,
+  AlertCircle
 } from 'lucide-react';
+import { usersService, tokenStorage, ApiError } from '../../api';
 
 export const UserProfileView: React.FC = () => {
   const { state, store } = usePlatformStore();
@@ -35,15 +37,66 @@ export const UserProfileView: React.FC = () => {
   const [avatarUrl, setAvatarUrl] = useState(user.avatar_url || '');
   const [city, setCity] = useState('Gurugram');
   const [isSaved, setIsSaved] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSave = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (tokenStorage.getAccess()) {
+      usersService
+        .getMe()
+        .then((res) => {
+          if (res?.data) {
+            setFullName(res.data.full_name || '');
+            setPhone(res.data.phone || '');
+            store.setCurrentUser({
+              id: res.data.id,
+              full_name: res.data.full_name,
+              email: res.data.email,
+              phone: res.data.phone || '',
+              role: res.data.role as any,
+              is_verified: res.data.is_verified,
+              is_active: res.data.is_active,
+              created_at: res.data.created_at,
+              updated_at: res.data.updated_at || res.data.created_at,
+            });
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to load profile from backend:', err);
+        });
+    }
+  }, []);
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    store.updateCurrentUser({
-      full_name: fullName,
-      phone,
-      bio,
-      avatar_url: avatarUrl,
-    });
+    setIsLoading(true);
+    setError('');
+    if (tokenStorage.getAccess()) {
+      try {
+        const res = await usersService.updateMe({
+          full_name: fullName,
+          phone: phone,
+        });
+        if (res?.data) {
+          store.updateCurrentUser({
+            full_name: res.data.full_name,
+            phone: res.data.phone,
+          });
+        }
+      } catch (err: any) {
+        setError(err instanceof ApiError ? err.message : 'Failed to update profile');
+        setIsLoading(false);
+        return;
+      }
+    } else {
+      store.updateCurrentUser({
+        full_name: fullName,
+        phone,
+        bio,
+        avatar_url: avatarUrl,
+      });
+    }
+    setIsLoading(false);
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 3000);
   };

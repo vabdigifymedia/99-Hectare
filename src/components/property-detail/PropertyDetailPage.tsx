@@ -16,6 +16,8 @@ import {
 import { DetailedProperty, MarketplaceProperty } from '../../types/marketplace';
 import { getDetailedPropertyBySlug, getSimilarProperties } from '../../data/propertyDetailData';
 import { MARKETPLACE_PROPERTIES } from '../../data/marketplaceData';
+import { propertiesService } from '../../api';
+import { mapPropertyDetailToDetailed } from '../../utils/propertyAdapter';
 
 // Sub-components
 import { PropertyHeroGallery } from './PropertyHeroGallery';
@@ -68,8 +70,9 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
   const enquiryRef = useRef<HTMLDivElement>(null);
   const savedIdsSet = useMemo(() => new Set(savedPropertyIds), [savedPropertyIds]);
 
-  // Load Property based on slug
+  // Load Property based on slug or id
   useEffect(() => {
+    let isMounted = true;
     setLoading(true);
     window.scrollTo({ top: 0, behavior: 'instant' });
 
@@ -79,14 +82,30 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
       return;
     }
 
-    // Simulate minor asynchronous network latency for realistic feel
-    const timer = setTimeout(() => {
-      const found = getDetailedPropertyBySlug(slug);
-      setProperty(found || null);
-      setLoading(false);
-    }, 180);
+    async function fetchProperty() {
+      try {
+        const res = await propertiesService.get(slug as string);
+        if (isMounted && res && res.data) {
+          setProperty(mapPropertyDetailToDetailed(res.data));
+          setLoading(false);
+          return;
+        }
+      } catch {
+        // Fallback to local detailed dataset
+      }
 
-    return () => clearTimeout(timer);
+      if (isMounted) {
+        const found = getDetailedPropertyBySlug(slug as string);
+        setProperty(found || null);
+        setLoading(false);
+      }
+    }
+
+    fetchProperty();
+
+    return () => {
+      isMounted = false;
+    };
   }, [slug]);
 
   // Track and load Recently Viewed properties in localStorage

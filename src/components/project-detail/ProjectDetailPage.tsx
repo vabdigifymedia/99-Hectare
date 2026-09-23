@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { MARKETPLACE_PROJECTS, MARKETPLACE_PROPERTIES } from '../../data/marketplaceData';
 import { MarketplaceProject } from '../../types/marketplace';
+import { projectsService, inquiriesService, ProjectDetailResponse, tokenStorage } from '../../api';
 
 interface ProjectDetailPageProps {
   slug: string | null;
@@ -37,14 +38,59 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   const [selectedBhk, setSelectedBhk] = useState<string>('3 BHK');
   const [isEnquirySubmitted, setIsEnquirySubmitted] = useState(false);
   const [enquiryForm, setEnquiryForm] = useState({ name: '', phone: '', email: '', preferredTime: 'Morning' });
+  const [apiProject, setApiProject] = useState<ProjectDetailResponse | null>(null);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
+    if (slug) {
+      projectsService
+        .get(slug)
+        .then((res) => {
+          if (res?.data) {
+            setApiProject(res.data);
+          }
+        })
+        .catch(() => {});
+    }
   }, [slug]);
 
-  const project: MarketplaceProject | undefined = MARKETPLACE_PROJECTS.find(
+  const fallbackProject: MarketplaceProject | undefined = MARKETPLACE_PROJECTS.find(
     p => p.slug === slug || p.id === slug
   ) || MARKETPLACE_PROJECTS[0];
+
+  const project: MarketplaceProject = apiProject ? {
+    id: String(apiProject.id),
+    name: apiProject.name,
+    slug: apiProject.slug || `project-${apiProject.id}`,
+    builder: apiProject.builder?.company_name || 'Top Developer',
+    location: `${apiProject.locality?.name || 'Sector 57'}, ${apiProject.city?.name || 'Gurgaon'}`,
+    locality: apiProject.locality?.name || 'Sector 57',
+    city: apiProject.city?.name || 'Gurgaon',
+    state: 'Haryana',
+    status: (apiProject.status === 'UNDER_CONSTRUCTION' ? 'Under Construction' : 'New Launch') as any,
+    coordinates: {
+      lat: apiProject.latitude || 28.4595,
+      lng: apiProject.longitude || 77.0266,
+    },
+    priceRange: apiProject.price_from && apiProject.price_to
+      ? `₹ ${(Number(apiProject.price_from) / 10000000).toFixed(2)} - ${(Number(apiProject.price_to) / 10000000).toFixed(2)} Cr`
+      : 'Price On Request',
+    minPrice: apiProject.price_from ? Number(apiProject.price_from) : (fallbackProject?.minPrice || 10000000),
+    maxPrice: apiProject.price_to ? Number(apiProject.price_to) : (fallbackProject?.maxPrice || 50000000),
+    configurations: ['2 BHK', '3 BHK', '4 BHK'],
+    totalUnits: apiProject.total_units ? String(apiProject.total_units) : (fallbackProject?.totalUnits || '450'),
+    totalTowers: apiProject.total_towers ? String(apiProject.total_towers) : (fallbackProject?.totalTowers || '6'),
+    possession: apiProject.possession_date || 'Dec 2027',
+    reraApproved: !!apiProject.rera_number,
+    reraId: apiProject.rera_number || 'HRERA-GGM-782-2024',
+    featured: true,
+    image: apiProject.media && apiProject.media.length > 0 ? apiProject.media[0].url : fallbackProject?.image || 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1200&q=80',
+    gallery: apiProject.media?.map(m => m.url) || fallbackProject?.gallery || [],
+    description: apiProject.description || fallbackProject?.description || '',
+    highlightPoints: fallbackProject?.highlightPoints || ['Prime Expressway Corridor', 'Olympic Swimming Pool', 'RERA compliant'],
+    amenities: apiProject.amenities?.map(a => a.name) || ['Clubhouse', 'Swimming Pool', 'Gymnasium', 'Landscaped Gardens'],
+    createdAt: apiProject.created_at || new Date().toISOString(),
+  } : fallbackProject;
 
   if (!project) {
     return (
@@ -79,8 +125,22 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
     }
   };
 
-  const handleEnquirySubmit = (e: React.FormEvent) => {
+  const handleEnquirySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (tokenStorage.getAccess()) {
+      try {
+        await inquiriesService.create({
+          project_id: Number(project.id) || undefined,
+          name: enquiryForm.name,
+          email: enquiryForm.email,
+          phone: enquiryForm.phone,
+          message: `Interested in ${selectedBhk} configuration at ${project.name}. Preferred contact time: ${enquiryForm.preferredTime}`,
+          source: 'project_detail',
+        });
+      } catch (err) {
+        console.error('Failed to submit project inquiry via API:', err);
+      }
+    }
     setIsEnquirySubmitted(true);
   };
 

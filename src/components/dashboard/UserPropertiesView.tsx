@@ -18,6 +18,7 @@ import {
   Check
 } from 'lucide-react';
 import { Property, PropertyStatus } from '../../types/models';
+import { propertiesService, tokenStorage } from '../../api';
 
 interface UserPropertiesViewProps {
   onNavigateRoute: (route: string) => void;
@@ -60,6 +61,9 @@ export const UserPropertiesView: React.FC<UserPropertiesViewProps> = ({
 
   const handleConfirmArchive = () => {
     if (propertyToArchive) {
+      if (tokenStorage.getAccessToken()) {
+        propertiesService.update(propertyToArchive.id, { status: 'ARCHIVED' }).catch(() => {});
+      }
       store.updatePropertyStatus(propertyToArchive.id, 'ARCHIVED');
       setPropertyToArchive(null);
     }
@@ -67,6 +71,9 @@ export const UserPropertiesView: React.FC<UserPropertiesViewProps> = ({
 
   const handleConfirmStatusChange = () => {
     if (statusChangeProperty) {
+      if (tokenStorage.getAccessToken()) {
+        propertiesService.update(statusChangeProperty.property.id, { status: statusChangeProperty.status }).catch(() => {});
+      }
       store.updatePropertyStatus(statusChangeProperty.property.id, statusChangeProperty.status);
       setStatusChangeProperty(null);
     }

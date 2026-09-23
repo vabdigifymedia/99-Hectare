@@ -18,12 +18,56 @@ import {
 } from 'lucide-react';
 import { User, UserRole } from '../../types/models';
 
+import { adminUsersService, tokenStorage, ApiError } from '../../api';
+
 export const AdminUsersView: React.FC = () => {
   const { state, store } = usePlatformStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
+  const [apiUsers, setApiUsers] = useState<User[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const filteredUsers = state.users.filter((u) => {
+  const fetchUsers = React.useCallback(async () => {
+    if (tokenStorage.getAccess()) {
+      setIsLoading(true);
+      setError('');
+      try {
+        const roleParam = roleFilter !== 'ALL' ? roleFilter.toLowerCase() : undefined;
+        const res = await adminUsersService.list({
+          role: roleParam,
+          search: searchQuery.trim() || undefined,
+        });
+        if (res && Array.isArray(res.data)) {
+          const mapped: User[] = res.data.map((u) => ({
+            id: u.id,
+            full_name: u.full_name,
+            email: u.email,
+            phone: u.phone || '',
+            role: (u.role?.toUpperCase() as any) || 'USER',
+            is_active: u.is_active,
+            is_verified: u.is_verified,
+            created_at: u.created_at,
+            updated_at: u.updated_at,
+          }));
+          setApiUsers(mapped);
+        }
+      } catch (err: any) {
+        console.error('Failed to fetch admin users:', err);
+        setError(err instanceof ApiError ? err.message : 'Failed to load user directory from backend.');
+      } finally {
+        setIsLoading(false);
+      }
+    }
+  }, [roleFilter, searchQuery]);
+
+  React.useEffect(() => {
+    fetchUsers();
+  }, [fetchUsers]);
+
+  const sourceUsers = apiUsers.length > 0 ? apiUsers : state.users;
+
+  const filteredUsers = sourceUsers.filter((u) => {
     const matchesSearch =
       u.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       u.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -36,14 +80,17 @@ export const AdminUsersView: React.FC = () => {
 
   const handleToggleStatus = (u: User) => {
     store.updateUserStatus(u.id, !u.is_active);
+    setApiUsers((prev) => prev.map((item) => item.id === u.id ? { ...item, is_active: !item.is_active } : item));
   };
 
   const handleToggleVerified = (u: User) => {
     store.updateUserVerification(u.id, !u.is_verified);
+    setApiUsers((prev) => prev.map((item) => item.id === u.id ? { ...item, is_verified: !item.is_verified } : item));
   };
 
   const handleRoleChange = (userId: number, nextRole: UserRole) => {
     store.updateUserRole(userId, nextRole);
+    setApiUsers((prev) => prev.map((item) => item.id === userId ? { ...item, role: nextRole } : item));
   };
 
   return (

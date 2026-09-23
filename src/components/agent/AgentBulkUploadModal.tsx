@@ -11,6 +11,7 @@ import {
   Sparkles,
   HelpCircle
 } from 'lucide-react';
+import { agentsService, tokenStorage } from '../../api';
 
 interface AgentBulkUploadModalProps {
   isOpen: boolean;
@@ -86,8 +87,44 @@ export const AgentBulkUploadModal: React.FC<AgentBulkUploadModalProps> = ({
     }, 600);
   };
 
-  const handleExecuteImport = () => {
+  const handleExecuteImport = async () => {
     setIsImporting(true);
+
+    if (tokenStorage.getAccess()) {
+      try {
+        await agentsService.bulkCreateProperties({
+          properties: [
+            {
+              title: '4 BHK Duplex Penthouse, The Camellias',
+              property_type: 'apartment',
+              listing_type: 'sell',
+              price: 385000000,
+              carpet_area: 5500,
+              bedrooms: 4,
+              bathrooms: 5,
+            },
+            {
+              title: 'Bespoke Contemporary Villa, Sector 42',
+              property_type: 'villa',
+              listing_type: 'sell',
+              price: 220000000,
+              carpet_area: 6200,
+              bedrooms: 5,
+              bathrooms: 6,
+            },
+            {
+              title: 'Grade-A Commercial Office Floor, Horizon Center',
+              property_type: 'commercial',
+              listing_type: 'sell',
+              price: 142000000,
+              carpet_area: 4800,
+            },
+          ],
+        });
+      } catch (err) {
+        console.error('Failed to create bulk properties via API:', err);
+      }
+    }
 
     // Add the 3 valid listings into platformStore
     store.addProperty({

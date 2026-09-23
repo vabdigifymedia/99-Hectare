@@ -20,25 +20,85 @@ import {
   Eye
 } from 'lucide-react';
 import { Inquiry } from '../../types/models';
+import { adminInquiriesService, tokenStorage } from '../../api';
 
 export const AdminLeadGatekeeperView: React.FC = () => {
   const { state, store } = usePlatformStore();
   const [filter, setFilter] = useState<'PENDING' | 'APPROVED' | 'ALL'>('PENDING');
   const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(null);
   const [inquiryToReject, setInquiryToReject] = useState<Inquiry | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [apiInquiries, setApiInquiries] = useState<Inquiry[]>([]);
 
-  const filteredInquiries = state.inquiries.filter((inq) => {
+  const fetchAdminInquiries = React.useCallback(async () => {
+    if (tokenStorage.getAccess()) {
+      setIsLoading(true);
+      try {
+        const approvedParam = filter === 'APPROVED' ? true : filter === 'PENDING' ? false : undefined;
+        const res = await adminInquiriesService.list({ is_admin_approved: approvedParam });
+        if (res && Array.isArray(res.data)) {
+          const mapped: Inquiry[] = res.data.map((item) => ({
+            id: item.id,
+            user_id: item.user_id,
+            name: item.name || 'Buyer',
+            email: item.email || '',
+            phone: item.phone || '',
+            property_id: item.property_id || undefined,
+            property_title: item.property?.title,
+            project_id: item.project_id || undefined,
+            agent_id: item.agent_id || undefined,
+            agent_name: item.agent?.agency_name || item.agent?.company_name || undefined,
+            message: item.message || '',
+            status: (item.status as any) || 'NEW',
+            source: item.source || 'portal',
+            is_admin_approved: item.is_admin_approved,
+            admin_notes: item.admin_notes || undefined,
+            created_at: item.created_at,
+          }));
+          setApiInquiries(mapped);
+        }
+      } catch (err) {
+        console.error('Failed to fetch admin inquiries:', err);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+  }, [filter]);
+
+  React.useEffect(() => {
+    fetchAdminInquiries();
+  }, [fetchAdminInquiries]);
+
+  const sourceInquiries = apiInquiries.length > 0 ? apiInquiries : state.inquiries;
+
+  const filteredInquiries = sourceInquiries.filter((inq) => {
     if (filter === 'PENDING') return !inq.is_admin_approved;
     if (filter === 'APPROVED') return inq.is_admin_approved;
     return true;
   });
 
-  const handleApprove = (inquiry: Inquiry) => {
+  const handleApprove = async (inquiry: Inquiry) => {
+    if (tokenStorage.getAccess()) {
+      try {
+        await adminInquiriesService.approve(inquiry.id, { admin_notes: 'Approved by Lead Gatekeeper Admin' });
+        fetchAdminInquiries();
+      } catch (err) {
+        console.error('Failed to approve inquiry via admin API:', err);
+      }
+    }
     store.approveInquiry(inquiry.id);
   };
 
-  const handleRejectConfirm = (reason?: string) => {
+  const handleRejectConfirm = async (reason?: string) => {
     if (inquiryToReject) {
+      if (tokenStorage.getAccess()) {
+        try {
+          await adminInquiriesService.reject(inquiryToReject.id, { admin_notes: reason || 'Rejected by Lead Gatekeeper' });
+          fetchAdminInquiries();
+        } catch (err) {
+          console.error('Failed to reject inquiry via admin API:', err);
+        }
+      }
       store.rejectInquiry(inquiryToReject.id, reason);
       setInquiryToReject(null);
     }
