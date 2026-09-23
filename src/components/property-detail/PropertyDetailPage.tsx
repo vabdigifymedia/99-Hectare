@@ -252,7 +252,7 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
   const isSaved = savedIdsSet.has(property.id);
 
   return (
-    <div className="bg-[#fbfbfd] min-h-screen pb-24" data-purpose="property-detail-page">
+    <div className="bg-[#fbfbfd] min-h-screen pb-36 sm:pb-44 pb-[calc(10rem+env(safe-area-inset-bottom))]" data-purpose="property-detail-page">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
         
         {/* Section 1: Breadcrumb Navigation */}

@@ -145,7 +145,7 @@ export const StickyContactBar: React.FC<StickyContactBarProps> = ({
 
       {/* Mobile Fixed Bottom Bar (always visible on mobile devices) */}
       <div 
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-2.5 shadow-2xl"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] shadow-2xl"
         data-purpose="mobile-sticky-contact-bar"
       >
         <div className="flex items-center justify-between gap-2">
