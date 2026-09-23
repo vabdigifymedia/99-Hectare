@@ -106,7 +106,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   ];
 
   return (
-    <section className="relative min-h-[660px] lg:h-[720px] bg-slate-900 overflow-hidden flex flex-col justify-between -mt-20 pt-20" data-purpose="hero-section">
+    <section className="relative min-h-[600px] lg:h-[660px] bg-slate-900 overflow-hidden flex flex-col justify-between" data-purpose="hero-section">
       
       {/* Background Cinematic Slide Image & Dark/Gold Gradients */}
       <div className="absolute inset-0 z-0">

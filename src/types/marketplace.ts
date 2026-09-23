@@ -200,6 +200,8 @@ export interface MarketplaceProperty {
   builderName?: string;
   possessionDate?: string;
   createdAt: string;
+  distanceKm?: number;
+  distanceDisplay?: string;
 }
 
 export interface MarketplaceProject {
@@ -235,6 +237,8 @@ export interface MarketplaceProject {
   featured?: boolean;
   verified?: boolean;
   createdAt: string;
+  distanceKm?: number;
+  distanceDisplay?: string;
 }
 
 export interface MarketplaceFilterState {

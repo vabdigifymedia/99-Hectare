@@ -9,7 +9,8 @@ import {
   ShieldCheck, 
   Sparkles, 
   ArrowRight,
-  Check
+  Check,
+  Navigation
 } from 'lucide-react';
 import { MarketplaceProperty } from '../../types/marketplace';
 
@@ -180,10 +181,18 @@ export const PropertyListCard: React.FC<PropertyListCardProps> = ({
             </div>
           </div>
 
-          {/* Location with Pin */}
-          <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium mt-1">
-            <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <span className="truncate">{property.locality || 'Sector 57'}, {property.city || 'Gurgaon'}</span>
+          {/* Location with Pin & Distance */}
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 font-medium mt-1">
+            <div className="flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span className="truncate">{property.locality || 'Sector 57'}, {property.city || 'Gurgaon'}</span>
+            </div>
+            {property.distanceDisplay && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200/80">
+                <Navigation className="w-2.5 h-2.5 text-emerald-600" />
+                <span>{property.distanceDisplay}</span>
+              </span>
+            )}
           </div>
 
           {/* Category / Status Badges Row */}

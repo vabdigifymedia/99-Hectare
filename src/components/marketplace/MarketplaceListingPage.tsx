@@ -26,6 +26,9 @@ import { ContactAgentModal } from './ContactAgentModal';
 import { CompareDrawer } from './CompareDrawer';
 import { CompareModal } from './CompareModal';
 import { EmptyState } from './EmptyState';
+import { PagePropertySearch } from '../navbar/PagePropertySearch';
+import { useUserLocation } from '../../hooks/useUserLocation';
+import { getNearbyProperties } from '../../utils/nearbyProperties';
 import { ChevronLeft, ChevronRight, SlidersHorizontal, Sparkles, Bell, X, Check } from 'lucide-react';
 
 interface MarketplaceListingPageProps {
@@ -59,6 +62,7 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
   onSelectProjectDetails,
   onNavigateHome,
 }) => {
+  const { userLocation } = useUserLocation();
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [quickViewProperty, setQuickViewProperty] = useState<MarketplaceProperty | null>(null);
   const [contactItem, setContactItem] = useState<MarketplaceProperty | MarketplaceProject | null>(null);
@@ -162,15 +166,18 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
   const totalItems = backendTotal !== null ? backendTotal : (isProjectsRoute ? projectResults.totalMatched : propertyResults.totalMatched);
   const allMatchedItems = isProjectsRoute ? projectResults.items : propertyResults.items;
 
-  // Pagination slice
+  // Pagination slice enriched with user location distance
   const totalPages = Math.ceil(totalItems / itemsPerPage) || 1;
   const paginatedItems = useMemo(() => {
+    let rawItems: (MarketplaceProperty | MarketplaceProject)[];
     if (backendItems !== null) {
-      return backendItems;
+      rawItems = backendItems;
+    } else {
+      const start = (currentPage - 1) * itemsPerPage;
+      rawItems = allMatchedItems.slice(start, start + itemsPerPage);
     }
-    const start = (currentPage - 1) * itemsPerPage;
-    return allMatchedItems.slice(start, start + itemsPerPage);
-  }, [backendItems, allMatchedItems, currentPage, itemsPerPage]);
+    return getNearbyProperties(userLocation, rawItems, { minResultsThreshold: 1 }).items;
+  }, [backendItems, allMatchedItems, currentPage, itemsPerPage, userLocation]);
 
   // Compute counts by property type for CategoryTabs
   const typeCounts = useMemo(() => {
@@ -213,6 +220,15 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
   return (
     <div className="min-h-screen bg-[#f8fafc] flex flex-col font-sans text-slate-800">
       
+      {/* 0. Sticky Page-Specific Property Search Bar directly BELOW Global Navbar */}
+      <PagePropertySearch
+        route={route}
+        filterState={filterState}
+        updateFilters={updateFilters}
+        resetFilters={resetFilters}
+        onOpenMobileFilter={() => setMobileFilterOpen(true)}
+      />
+
       {/* 1. Cinematic Hero Section with Category-Specific Real-Estate Imagery */}
       <ListingHero route={route} />
 

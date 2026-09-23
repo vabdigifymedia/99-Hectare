@@ -32,6 +32,11 @@ export interface Property {
   reraApproved?: boolean;
   reraId?: string;
   furnishing?: 'Unfurnished' | 'Semi-Furnished' | 'Fully Furnished';
+  latitude?: number;
+  longitude?: number;
+  coordinates?: { lat: number; lng: number };
+  distanceKm?: number;
+  distanceDisplay?: string;
 }
 
 export interface BuilderProject {
@@ -52,6 +57,11 @@ export interface BuilderProject {
   landArea?: string;
   highlightPoints?: string[];
   reraNumber?: string;
+  latitude?: number;
+  longitude?: number;
+  coordinates?: { lat: number; lng: number };
+  distanceKm?: number;
+  distanceDisplay?: string;
 }
 
 export interface CitySpotlight {

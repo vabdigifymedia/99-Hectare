@@ -9,7 +9,8 @@ import {
   ShieldCheck, 
   Sparkles, 
   ArrowRight,
-  Eye
+  Eye,
+  Navigation
 } from 'lucide-react';
 import { MarketplaceProperty } from '../../types/marketplace';
 import { PropertyListCard } from './PropertyListCard';
@@ -134,13 +135,21 @@ export const PropertyCard: React.FC<PropertyCardProps> = (props) => {
           </button>
         </div>
 
-        {/* Bottom image gradient chip showing Furnishing/Type */}
+        {/* Bottom image gradient chip showing Furnishing/Type and Distance */}
         <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[11px] text-white font-medium drop-shadow-md pointer-events-none">
-          <span className="bg-black/50 backdrop-blur-xs px-2 py-0.5 rounded text-[10px]">
-            {property.furnishing || property.propertyType}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="bg-black/60 backdrop-blur-xs px-2 py-0.5 rounded text-[10px]">
+              {property.furnishing || property.propertyType}
+            </span>
+            {property.distanceDisplay && (
+              <span className="bg-slate-900/90 text-emerald-400 backdrop-blur-xs px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1">
+                <Navigation className="w-2.5 h-2.5" />
+                <span>{property.distanceDisplay}</span>
+              </span>
+            )}
+          </div>
           {property.bhk && (
-            <span className="bg-black/50 backdrop-blur-xs px-2 py-0.5 rounded text-[10px]">
+            <span className="bg-black/60 backdrop-blur-xs px-2 py-0.5 rounded text-[10px]">
               {property.bhk}
             </span>
           )}

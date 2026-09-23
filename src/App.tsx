@@ -37,8 +37,11 @@ import { InsightsMainPage } from './components/insights/InsightsMainPage';
 import { MARKETPLACE_PROPERTIES } from './data/marketplaceData';
 import { MarketplaceProperty, MarketplaceProject } from './types/marketplace';
 import { authService, tokenStorage } from './api';
+import { useUserLocation } from './hooks/useUserLocation';
 
 export default function App() {
+  const { userLocation, setManualLocation } = useUserLocation();
+
   // --- Persistent & Local States ---
   const [properties, setProperties] = useState<Property[]>(FEATURED_PROPERTIES);
 
@@ -375,6 +378,11 @@ export default function App() {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+        selectedLocation={userLocation?.locality ? `${userLocation.locality}, ${userLocation.city}` : userLocation?.city}
+        onLocationChange={(newLoc) => {
+          setManualLocation(newLoc);
+          showToast(`Location changed to ${newLoc}`);
+        }}
       />
 
       {/* Main View Router */}
