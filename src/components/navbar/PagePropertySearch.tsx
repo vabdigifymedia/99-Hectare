@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Search, ChevronDown, MapPin, SlidersHorizontal, RotateCcw, Navigation, Check, X } from 'lucide-react';
 import { MarketplaceRoute, MarketplaceFilterState } from '../../types/marketplace';
 import { useUserLocation } from '../../hooks/useUserLocation';
@@ -22,10 +22,25 @@ export const PagePropertySearch: React.FC<PagePropertySearchProps> = ({
   const { userLocation, setManualLocation, detectBrowserLocation } = useUserLocation();
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState(filterState.query);
+  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     setSearchInput(filterState.query);
   }, [filterState.query]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    };
+  }, []);
+
+  const handleSearchChange = (value: string) => {
+    setSearchInput(value);
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    debounceTimer.current = setTimeout(() => {
+      updateFilters((prev) => ({ ...prev, query: value }));
+    }, 2000);
+  };
 
   // Configuration options per route
   const getCategoryTitle = () => {
@@ -206,20 +221,18 @@ export const PagePropertySearch: React.FC<PagePropertySearchProps> = ({
              <input
                type="text"
                value={searchInput}
-               onChange={(e) => {
-                 setSearchInput(e.target.value);
-                 updateFilters((prev) => ({ ...prev, query: e.target.value }));
-               }}
+                onChange={(e) => handleSearchChange(e.target.value)}
                placeholder="Search city, locality, project or property..."
                className="w-full pl-9 pr-4 py-1.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/20 transition-all"
              />
              {searchInput && (
                <button
                  type="button"
-                 onClick={() => {
-                   setSearchInput('');
-                   updateFilters((prev) => ({ ...prev, query: '' }));
-                 }}
+                  onClick={() => {
+                    setSearchInput('');
+                    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+                    updateFilters((prev) => ({ ...prev, query: '' }));
+                  }}
                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                >
                  <X className="w-3 h-3" />
