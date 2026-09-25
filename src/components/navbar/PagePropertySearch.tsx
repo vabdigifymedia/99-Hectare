@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Search, ChevronDown, MapPin, SlidersHorizontal, RotateCcw, Navigation, Check } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Search, ChevronDown, MapPin, SlidersHorizontal, RotateCcw, Navigation, Check, X } from 'lucide-react';
 import { MarketplaceRoute, MarketplaceFilterState } from '../../types/marketplace';
 import { useUserLocation } from '../../hooks/useUserLocation';
 import { POPULAR_LOCATIONS } from '../../data/marketplaceData';
@@ -21,6 +21,11 @@ export const PagePropertySearch: React.FC<PagePropertySearchProps> = ({
 }) => {
   const { userLocation, setManualLocation, detectBrowserLocation } = useUserLocation();
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
+  const [searchInput, setSearchInput] = useState(filterState.query);
+
+  useEffect(() => {
+    setSearchInput(filterState.query);
+  }, [filterState.query]);
 
   // Configuration options per route
   const getCategoryTitle = () => {
@@ -191,11 +196,38 @@ export const PagePropertySearch: React.FC<PagePropertySearchProps> = ({
         <div className="hidden lg:flex items-center gap-2 bg-slate-50/90 border border-slate-200/90 rounded-2xl p-1.5 shadow-2xs">
           
           {/* 1. Category Tag */}
-          <div className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shrink-0 flex items-center gap-1.5 shadow-2xs">
-            <span>{getCategoryTitle()}</span>
-          </div>
+           <div className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shrink-0 flex items-center gap-1.5 shadow-2xs">
+             <span>{getCategoryTitle()}</span>
+           </div>
 
-          {/* 2. City / Location Filter */}
+           {/* 1.5 Search Text Input */}
+           <div className="relative flex-1 min-w-[200px] max-w-md">
+             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+             <input
+               type="text"
+               value={searchInput}
+               onChange={(e) => {
+                 setSearchInput(e.target.value);
+                 updateFilters((prev) => ({ ...prev, query: e.target.value }));
+               }}
+               placeholder="Search city, locality, project or property..."
+               className="w-full pl-9 pr-4 py-1.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/20 transition-all"
+             />
+             {searchInput && (
+               <button
+                 type="button"
+                 onClick={() => {
+                   setSearchInput('');
+                   updateFilters((prev) => ({ ...prev, query: '' }));
+                 }}
+                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+               >
+                 <X className="w-3 h-3" />
+               </button>
+             )}
+           </div>
+
+           {/* 2. City / Location Filter */}
           <div className="relative px-2 border-r border-slate-200 shrink-0">
             <button
               type="button"

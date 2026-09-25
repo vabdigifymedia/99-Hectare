@@ -7,7 +7,6 @@ import {
   ViewMode, 
   SortOption 
 } from '../../types/marketplace';
-import { propertyService } from '../../services/propertyService';
 import { propertiesService, projectsService } from '../../api';
 import type { PropertyListParams } from '../../api/types';
 import { mapPropertyResponseToMarketplace, mapProjectResponseToMarketplace } from '../../utils/propertyAdapter';
@@ -99,7 +98,7 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
           if (filterState.maxPrice) pParams.max_price = filterState.maxPrice;
 
           const res = await projectsService.list(pParams);
-          if (active && res && Array.isArray(res.data) && res.data.length > 0) {
+          if (active && res) {
             setBackendItems(res.data.map(mapProjectResponseToMarketplace));
             setBackendTotal(res.total);
             setLoadingBackend(false);
@@ -129,7 +128,7 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
           }
 
           const res = await propertiesService.list(params);
-          if (active && res && Array.isArray(res.data) && res.data.length > 0) {
+          if (active && res) {
             setBackendItems(res.data.map(mapPropertyResponseToMarketplace));
             setBackendTotal(res.total);
             setLoadingBackend(false);
@@ -137,12 +136,12 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
           }
         }
       } catch {
-        // Fall back to local filtered dataset
+        // Show empty state on error
       }
 
       if (active) {
-        setBackendItems(null);
-        setBackendTotal(null);
+        setBackendItems([]);
+        setBackendTotal(0);
         setLoadingBackend(false);
       }
     }
@@ -153,48 +152,32 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
     };
   }, [route, filterState, sortOption, currentPage, isProjectsRoute]);
 
-  const propertyResults = useMemo(() => {
-    if (isProjectsRoute) return { items: [], totalMatched: 0, isFallback: false };
-    return propertyService.filterProperties(route, filterState, sortOption);
-  }, [route, filterState, sortOption, isProjectsRoute]);
+  // Reset page when search query changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filterState.query]);
 
-  const projectResults = useMemo(() => {
-    if (!isProjectsRoute) return { items: [], totalMatched: 0, isFallback: false };
-    return propertyService.filterProjects(filterState, sortOption);
-  }, [filterState, sortOption, isProjectsRoute]);
-
-  const totalItems = backendTotal !== null ? backendTotal : (isProjectsRoute ? projectResults.totalMatched : propertyResults.totalMatched);
-  const allMatchedItems = isProjectsRoute ? projectResults.items : propertyResults.items;
+  const totalItems = backendTotal !== null ? backendTotal : 0;
+  const allMatchedItems = backendItems !== null ? backendItems : [];
 
   // Pagination slice enriched with user location distance
   const totalPages = Math.ceil(totalItems / itemsPerPage) || 1;
   const paginatedItems = useMemo(() => {
-    let rawItems: (MarketplaceProperty | MarketplaceProject)[];
-    if (backendItems !== null) {
-      rawItems = backendItems;
-    } else {
-      const start = (currentPage - 1) * itemsPerPage;
-      rawItems = allMatchedItems.slice(start, start + itemsPerPage);
-    }
-    return getNearbyProperties(userLocation, rawItems, { minResultsThreshold: 1 }).items;
+    if (allMatchedItems.length === 0) return [];
+    const start = (currentPage - 1) * itemsPerPage;
+    const sliced = allMatchedItems.slice(start, start + itemsPerPage);
+    return getNearbyProperties(userLocation, sliced, { minResultsThreshold: 1 }).items;
   }, [backendItems, allMatchedItems, currentPage, itemsPerPage, userLocation]);
 
   // Compute counts by property type for CategoryTabs
   const typeCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    if (!isProjectsRoute) {
-      (propertyResults.items as MarketplaceProperty[]).forEach((p) => {
-        const t = (p.propertyType || '').toLowerCase();
-        counts[t] = (counts[t] || 0) + 1;
-      });
-    } else {
-      (projectResults.items as MarketplaceProject[]).forEach((p) => {
-        const s = (p.status || '').toLowerCase();
-        counts[s] = (counts[s] || 0) + 1;
-      });
-    }
+    allMatchedItems.forEach((p) => {
+      const t = (p.propertyType || '').toLowerCase();
+      counts[t] = (counts[t] || 0) + 1;
+    });
     return counts;
-  }, [propertyResults, projectResults, isProjectsRoute]);
+  }, [allMatchedItems, isProjectsRoute]);
 
   // Category Tab handler
   const handleSelectCategory = (category: string) => {
