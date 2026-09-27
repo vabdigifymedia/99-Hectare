@@ -48,7 +48,7 @@ export const tokenStorage = {
 // ---------------------------------------------------------------------------
 
 const rawBase =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined) ??
+  (import.meta.env.API_BASE_URL as string | undefined) ??
   (import.meta.env.VITE_API_URL as string | undefined) ??
   '';
 const BASE_URL = rawBase.replace(/\/+$/, '');
