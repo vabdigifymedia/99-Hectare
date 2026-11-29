@@ -44,16 +44,49 @@ export const tokenStorage = {
 };
 
 // ---------------------------------------------------------------------------
-// Base URL (centralized from VITE_API_BASE_URL env variable)
+// Base URL (centralized from VITE_API_BASE_URL, dev/prod separated)
 // ---------------------------------------------------------------------------
 
-const rawBaseUrl =
-  import.meta.env.VITE_API_BASE_URL ||
-  import.meta.env.VITE_API_URL ||
-  'http://200.141.14.212:8000';
+const DEV_DEFAULT_BACKEND_ORIGIN = 'http://200.141.14.212:8000';
+const PROD_DEFAULT_BACKEND_ORIGIN = 'https://interest-experience-plants-airport.trycloudflare.com';
 
-export const API_BASE_URL = String(rawBaseUrl).replace(/\/+$/, '');
+const envBaseUrl = String(
+  import.meta.env.VITE_API_BASE_URL ||
+    import.meta.env.VITE_API_URL ||
+    ''
+).trim();
+
+const isLocalhostUrl = (value: string): boolean =>
+  /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?(\/|$)/i.test(value);
+
+const resolvedBaseUrl = import.meta.env.PROD
+  ? (envBaseUrl && !isLocalhostUrl(envBaseUrl) ? envBaseUrl : PROD_DEFAULT_BACKEND_ORIGIN)
+  : (envBaseUrl || DEV_DEFAULT_BACKEND_ORIGIN);
+
+export const API_BASE_URL = resolvedBaseUrl.replace(/\/+$/, '');
 const BASE_URL = API_BASE_URL;
+
+function createNetworkApiError(requestUrl: string, err: unknown): ApiError {
+  const reason = err instanceof Error && err.message ? err.message : String(err || 'Failed to fetch');
+  const isHttpsPage = typeof window !== 'undefined' && window.location.protocol === 'https:';
+  const isHttpTarget = /^http:\/\//i.test(requestUrl);
+
+  console.error('[API Network Error]', {
+    url: requestUrl,
+    origin: typeof window !== 'undefined' ? window.location.origin : 'non-browser',
+    reason,
+    error: err,
+  });
+
+  if (isHttpsPage && isHttpTarget) {
+    return new ApiError(
+      0,
+      `Blocked insecure HTTP API request (${BASE_URL}) from HTTPS origin (${window.location.origin}). Configure an HTTPS backend URL in VITE_API_BASE_URL. (${reason})`
+    );
+  }
+
+  return new ApiError(0, `Network error reaching ${BASE_URL}: ${reason}`);
+}
 
 // ---------------------------------------------------------------------------
 // Internal helpers
@@ -93,11 +126,17 @@ async function refreshAccessToken(): Promise<string> {
       throw new ApiError(401, 'Session expired. Please log in again.');
     }
 
-    const res = await fetch(url('/api/v1/auth/refresh'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refresh_token: rt }),
-    });
+    const refreshUrl = url('/api/v1/auth/refresh');
+    let res: Response;
+    try {
+      res = await fetch(refreshUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: rt }),
+      });
+    } catch (err) {
+      throw createNetworkApiError(refreshUrl, err);
+    }
 
     if (!res.ok) {
       tokenStorage.clear();
@@ -140,15 +179,16 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     if (token) headers['Authorization'] = `Bearer ${token}`;
   }
 
+  const targetUrl = url(path, params as Record<string, unknown>);
   let res: Response;
   try {
-    res = await fetch(url(path, params as Record<string, unknown>), {
+    res = await fetch(targetUrl, {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
-  } catch {
-    throw new ApiError(0, 'Network error: unable to connect to the server. Please check your internet connection.');
+  } catch (err) {
+    throw createNetworkApiError(targetUrl, err);
   }
 
   // ----- 401: attempt token refresh once (only for non-public / non-auth-login calls) ----
@@ -162,13 +202,21 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     try {
       const newToken = await refreshAccessToken();
       headers['Authorization'] = `Bearer ${newToken}`;
-      const retryRes = await fetch(url(path, params as Record<string, unknown>), {
-        method,
-        headers,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-      });
+      let retryRes: Response;
+      try {
+        retryRes = await fetch(targetUrl, {
+          method,
+          headers,
+          body: body !== undefined ? JSON.stringify(body) : undefined,
+        });
+      } catch (retryFetchErr) {
+        throw createNetworkApiError(targetUrl, retryFetchErr);
+      }
       return parseResponse<T>(retryRes);
-    } catch {
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 0) {
+        throw err;
+      }
       tokenStorage.clear();
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('99h:session-expired'));
