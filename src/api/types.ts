@@ -453,7 +453,7 @@ export interface ProjectMediaResponse {
 
 export interface ProjectResponse {
   id: number;
-  slug: string;
+  slug: string | null;
   name: string;
   builder_id: number;
   project_type: string;
@@ -464,6 +464,8 @@ export interface ProjectResponse {
   total_units: number | null;
   total_towers: number | null;
   possession_date: string | null;
+  country_id: number | null;
+  state_id: number | null;
   city_id: number | null;
   locality_id: number | null;
   address: string | null;
@@ -472,9 +474,11 @@ export interface ProjectResponse {
   latitude: number | null;
   longitude: number | null;
   rera_number: string | null;
-  city: CityResponse | null;
-  locality: LocalityResponse | null;
-  builder: BuilderResponse | null;
+  media?: ProjectMediaResponse[];
+  amenities?: AmenityResponse[];
+  city?: CityResponse | null;
+  locality?: LocalityResponse | null;
+  builder?: BuilderResponse | null;
   created_at: string;
   updated_at: string;
 }
@@ -530,23 +534,24 @@ export interface AgentResponse {
   id: number;
   user_id: number;
   agency_name: string | null;
-  company_name: string | null;
+  company_name?: string | null;
   description: string | null;
   license_number: string | null;
   experience_years: number;
   profile_image: string | null;
   verification_status: string;
+  verification_document?: string | null;
   rera_registration_number: string | null;
   phone: string | null;
   email: string | null;
   website: string | null;
   is_featured: boolean;
   is_active: boolean;
-  active_listings_count: number;
-  total_leads_count: number;
-  rating: number | null;
-  reviews_count: number;
-  user: UserResponse | null;
+  active_listings_count?: number;
+  total_leads_count?: number;
+  rating?: number | null;
+  reviews_count?: number;
+  user?: UserResponse | null;
   created_at: string;
   updated_at: string;
 }
@@ -615,9 +620,10 @@ export interface BuilderResponse {
   rera_registration_number: string | null;
   established_year: number | null;
   verification_status: string;
+  verification_document?: string | null;
   is_featured: boolean;
   is_active: boolean;
-  projects_count: number;
+  projects_count?: number;
   created_at: string;
   updated_at: string;
 }

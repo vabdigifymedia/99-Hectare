@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   Building2, 
   MapPin, 
@@ -12,8 +12,14 @@ import {
   Home,
   ShieldCheck
 } from 'lucide-react';
-import { MARKETPLACE_PROJECTS, MARKETPLACE_PROPERTIES } from '../../data/marketplaceData';
-import { buildersService, BuilderResponse } from '../../api';
+import { MarketplaceProject } from '../../types/marketplace';
+import {
+  buildersService,
+  projectsService,
+  locationsService,
+  BuilderResponse,
+} from '../../api';
+import { mapProjectResponseToMarketplace } from '../../utils/propertyAdapter';
 
 interface BuilderDetailPageProps {
   slug: string | null;
@@ -90,21 +96,65 @@ export const BuilderDetailPage: React.FC<BuilderDetailPageProps> = ({
   onNavigateRoute,
   onNavigateHome
 }) => {
-  const [apiBuilder, setApiBuilder] = React.useState<BuilderResponse | null>(null);
+  const [apiBuilder, setApiBuilder] = useState<BuilderResponse | null>(null);
+  const [associatedProjects, setAssociatedProjects] = useState<MarketplaceProject[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     window.scrollTo({ top: 0, behavior: 'instant' });
-    const builderId = Number(slug);
-    if (!isNaN(builderId) && builderId > 0) {
-      buildersService
-        .get(builderId)
-        .then((res) => {
-          if (res?.data) {
-            setApiBuilder(res.data);
-          }
-        })
-        .catch(() => {});
+    setLoading(true);
+
+    async function loadBuilder() {
+      try {
+        let matched: BuilderResponse | null = null;
+        const builderId = Number(slug);
+        if (!isNaN(builderId) && builderId > 0) {
+          const res = await buildersService.get(builderId);
+          matched = res?.data || null;
+        } else {
+          const listRes = await buildersService.list({ page_size: 50 });
+          const cleanSlug = (slug || '').toLowerCase();
+          const builders = listRes?.data || [];
+          matched =
+            builders.find(
+              (b) =>
+                b.company_name.toLowerCase().replace(/[^a-z0-9]+/g, '-') === cleanSlug ||
+                cleanSlug.includes(b.company_name.toLowerCase().split(' ')[0]) ||
+                b.company_name.toLowerCase().includes(cleanSlug.split('-')[0])
+            ) || builders[0] || null;
+        }
+
+        if (!active) return;
+        setApiBuilder(matched);
+
+        if (matched) {
+          const [projRes, citiesRes, locRes] = await Promise.all([
+            projectsService.list({ builder_id: matched.id, page_size: 20 }),
+            locationsService.listCities().catch(() => null),
+            locationsService.listLocalities().catch(() => null),
+          ]);
+          if (!active) return;
+          const citiesMap = citiesRes?.data ? new Map(citiesRes.data.map((c) => [c.id, c])) : new Map();
+          const localitiesMap = locRes?.data ? new Map(locRes.data.map((l) => [l.id, l])) : new Map();
+          const buildersMap = new Map([[matched.id, matched]]);
+          setAssociatedProjects(
+            (projRes?.data || []).map((p) =>
+              mapProjectResponseToMarketplace(p, { cities: citiesMap, localities: localitiesMap, builders: buildersMap })
+            )
+          );
+        }
+      } catch {
+        if (active) setApiBuilder(null);
+      } finally {
+        if (active) setLoading(false);
+      }
     }
+
+    loadBuilder();
+    return () => {
+      active = false;
+    };
   }, [slug]);
 
   const cleanSlug = (slug || 'dlf').toLowerCase();
@@ -116,24 +166,22 @@ export const BuilderDetailPage: React.FC<BuilderDetailPageProps> = ({
     slug: String(apiBuilder.id),
     founded: apiBuilder.established_year ? String(apiBuilder.established_year) : '1995',
     hq: 'India',
-    totalProjects: apiBuilder.projects_count || 10,
-    ongoingProjects: 4,
+    totalProjects: associatedProjects.length || apiBuilder.projects_count || 1,
+    ongoingProjects: associatedProjects.filter((p) => p.status === 'Under Construction').length,
     deliveredSqFt: '50+ Million sq.ft',
-    tagline: 'Building luxury spaces',
-    about: apiBuilder.description || fallbackBuilder.about,
+    tagline: apiBuilder.rera_registration_number ? `RERA: ${apiBuilder.rera_registration_number}` : 'Verified Institutional Developer',
+    about: apiBuilder.description || `${apiBuilder.company_name} is a verified real estate developer on 99 Hectares.`,
     logo: apiBuilder.logo || fallbackBuilder.logo,
   } : fallbackBuilder;
 
-  // Find associated projects
-  const associatedProjects = MARKETPLACE_PROJECTS.filter(p => 
-    p.builder.toLowerCase().includes(builder.name.toLowerCase().split(' ')[0])
-  );
-
-  // Find associated properties
-  const associatedProperties = MARKETPLACE_PROPERTIES.filter(p => 
-    p.title.toLowerCase().includes(builder.name.toLowerCase().split(' ')[0]) ||
-    p.builderName?.toLowerCase().includes(builder.name.toLowerCase().split(' ')[0])
-  );
+  if (loading) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center p-6 bg-[#f8fafc]">
+        <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mb-3" />
+        <p className="text-xs text-slate-500 font-medium">Loading developer profile...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-[#f8fafc] min-h-screen pb-16">
@@ -246,7 +294,7 @@ export const BuilderDetailPage: React.FC<BuilderDetailPageProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {(associatedProjects.length > 0 ? associatedProjects : MARKETPLACE_PROJECTS.slice(0, 3)).map((proj) => (
+            {associatedProjects.map((proj) => (
               <div
                 key={proj.id}
                 onClick={() => onNavigateRoute(`/projects/${proj.slug}`)}

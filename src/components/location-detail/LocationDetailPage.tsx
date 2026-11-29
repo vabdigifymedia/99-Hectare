@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   MapPin, 
   TrendingUp, 
@@ -11,7 +11,9 @@ import {
   Home,
   CheckCircle2
 } from 'lucide-react';
-import { MARKETPLACE_PROPERTIES, MARKETPLACE_PROJECTS } from '../../data/marketplaceData';
+import { MarketplaceProperty, MarketplaceProject } from '../../types/marketplace';
+import { propertiesService, projectsService, locationsService } from '../../api';
+import { mapPropertyResponseToMarketplace, mapProjectResponseToMarketplace } from '../../utils/propertyAdapter';
 
 interface LocationDetailPageProps {
   slug: string | null;
@@ -98,23 +100,54 @@ export const LocationDetailPage: React.FC<LocationDetailPageProps> = ({
   onNavigateRoute,
   onNavigateHome
 }) => {
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [slug]);
+  const [cityProperties, setCityProperties] = useState<MarketplaceProperty[]>([]);
+  const [cityProjects, setCityProjects] = useState<MarketplaceProject[]>([]);
+  const [totalCityProperties, setTotalCityProperties] = useState<number>(0);
 
   const cleanSlug = (slug || 'gurgaon').toLowerCase();
   const matchedKey = Object.keys(LOCATIONS_DATA).find(k => cleanSlug.includes(k) || k.includes(cleanSlug)) || 'gurgaon';
   const location = LOCATIONS_DATA[matchedKey];
 
-  // Filter properties in this city
-  const cityProperties = MARKETPLACE_PROPERTIES.filter(p => 
-    p.city.toLowerCase() === matchedKey || p.location.toLowerCase().includes(matchedKey)
-  );
+  useEffect(() => {
+    let active = true;
+    window.scrollTo({ top: 0, behavior: 'instant' });
 
-  // Filter projects in this city
-  const cityProjects = MARKETPLACE_PROJECTS.filter(p => 
-    p.city.toLowerCase() === matchedKey || p.location.toLowerCase().includes(matchedKey)
-  );
+    async function loadCityData() {
+      try {
+        const [citiesRes, propsRes] = await Promise.all([
+          locationsService.listCities().catch(() => null),
+          propertiesService.list({ city: matchedKey, page: 1, page_size: 6 }).catch(() => null),
+        ]);
+        if (!active) return;
+
+        if (propsRes?.data) {
+          setCityProperties(propsRes.data.map(mapPropertyResponseToMarketplace));
+          setTotalCityProperties(propsRes.total || propsRes.data.length);
+        }
+
+        const matchedCity = (citiesRes?.data || []).find(
+          (c) =>
+            c.name.toLowerCase().includes(matchedKey) ||
+            (matchedKey === 'gurgaon' && c.name.toLowerCase().includes('gurugram')) ||
+            (matchedKey === 'bangalore' && c.name.toLowerCase().includes('bengaluru'))
+        );
+
+        if (matchedCity) {
+          const projRes = await projectsService.list({ city_id: matchedCity.id, page: 1, page_size: 6 }).catch(() => null);
+          if (active && projRes?.data) {
+            setCityProjects(projRes.data.map((p) => mapProjectResponseToMarketplace(p)));
+          }
+        }
+      } catch {
+        // Keep empty list on error
+      }
+    }
+
+    loadCityData();
+    return () => {
+      active = false;
+    };
+  }, [slug, matchedKey]);
 
   return (
     <div className="bg-[#f8fafc] min-h-screen pb-16">
@@ -172,7 +205,7 @@ export const LocationDetailPage: React.FC<LocationDetailPageProps> = ({
 
           <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
             <span className="text-xs text-slate-400 font-medium block">Properties on 99 Hectares</span>
-            <div className="text-2xl font-bold text-slate-900 font-mono mt-1">{cityProperties.length * 120}+ Listed</div>
+            <div className="text-2xl font-bold text-slate-900 font-mono mt-1">{totalCityProperties} Listed</div>
             <span className="text-[11px] text-blue-600 font-medium mt-0.5 block">100% RERA Verified</span>
           </div>
 
@@ -226,7 +259,7 @@ export const LocationDetailPage: React.FC<LocationDetailPageProps> = ({
               onClick={() => onNavigateRoute('/buy', { location: matchedKey })}
               className="text-xs font-bold text-blue-600 hover:underline flex items-center gap-1 cursor-pointer"
             >
-              <span>View all ({cityProperties.length})</span>
+              <span>View all ({totalCityProperties})</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>

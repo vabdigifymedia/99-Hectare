@@ -4,49 +4,56 @@ import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { MessageSquare, Calendar, User, Eye, X, Building2, Send } from 'lucide-react';
 import { Inquiry } from '../../types/models';
-import { inquiriesService, tokenStorage } from '../../api';
+import { inquiriesService, tokenStorage, ApiError } from '../../api';
 
 interface UserInquiriesViewProps {
   onNavigateRoute: (route: string) => void;
+  onExploreProperties?: () => void;
 }
 
 export const UserInquiriesView: React.FC<UserInquiriesViewProps> = ({ onNavigateRoute }) => {
-  const { state } = usePlatformStore();
-  const currentUserId = state.currentUser?.id || 1;
   const [apiInquiries, setApiInquiries] = useState<Inquiry[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    if (tokenStorage.getAccess()) {
-      inquiriesService
-        .listMine()
-        .then((res) => {
-          if (res && Array.isArray(res.data) && res.data.length > 0) {
-            const mapped: Inquiry[] = res.data.map((item) => ({
-              id: item.id,
-              user_id: item.user_id,
-              user_name: item.name || 'User',
-              user_email: item.email || '',
-              user_phone: item.phone || '',
-              property_id: item.property_id || undefined,
-              property_title: item.property?.title,
-              project_id: item.project_id || undefined,
-              agent_id: item.agent_id || undefined,
-              agent_name: item.agent?.user?.full_name || item.agent?.agency_name,
-              message: item.message || '',
-              status: (item.status as any) || 'NEW',
-              source: item.source || 'portal',
-              is_admin_approved: item.is_admin_approved,
-              created_at: item.created_at,
-            }));
-            setApiInquiries(mapped);
-          }
-        })
-        .catch(() => {});
+    if (!tokenStorage.getAccess()) {
+      setIsLoading(false);
+      return;
     }
+    setIsLoading(true);
+    setError('');
+    inquiriesService
+      .listMine()
+      .then((res) => {
+        if (res && Array.isArray(res.data)) {
+          const mapped: Inquiry[] = res.data.map((item) => ({
+            id: item.id,
+            user_id: item.user_id,
+            user_name: item.name || 'User',
+            user_email: item.email || '',
+            user_phone: item.phone || '',
+            property_id: item.property_id || undefined,
+            property_title: item.property?.title,
+            project_id: item.project_id || undefined,
+            agent_id: item.agent_id || undefined,
+            agent_name: item.agent?.user?.full_name || item.agent?.agency_name || undefined,
+            message: item.message || '',
+            status: (item.status as any) || 'NEW',
+            source: item.source || 'portal',
+            is_admin_approved: item.is_admin_approved,
+            created_at: item.created_at,
+          }));
+          setApiInquiries(mapped);
+        }
+      })
+      .catch((err) => {
+        setError(err instanceof ApiError ? err.message : 'Unable to load inquiries.');
+      })
+      .finally(() => setIsLoading(false));
   }, []);
 
-  const storeInquiries = state.inquiries.filter((i) => i.user_id === currentUserId);
-  const userInquiries = apiInquiries.length > 0 ? apiInquiries : storeInquiries;
+  const userInquiries = apiInquiries;
 
   const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(null);
 
@@ -70,7 +77,17 @@ export const UserInquiriesView: React.FC<UserInquiriesViewProps> = ({ onNavigate
         </button>
       </div>
 
-      {userInquiries.length === 0 ? (
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+          {error}
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+          Loading inquiries...
+        </div>
+      ) : userInquiries.length === 0 ? (
         <EmptyState
           icon={MessageSquare}
           title="No Inquiries Submitted"

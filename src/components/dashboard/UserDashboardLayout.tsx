@@ -1,5 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { usePlatformStore } from '../../hooks/usePlatformStore';
+import { AuthUser } from '../../types';
+import {
+  authService,
+  favoritesService,
+  inquiriesService,
+  visitsService,
+  propertiesService,
+  tokenStorage,
+  UserResponse,
+} from '../../api';
 import { UserOverviewView } from './UserOverviewView';
 import { UserProfileView } from './UserProfileView';
 import { UserFavouritesView } from './UserFavouritesView';
@@ -37,6 +47,7 @@ import {
 
 interface UserDashboardLayoutProps {
   currentSection?: string;
+  currentUser?: AuthUser | null;
   onNavigateRoute: (route: string) => void;
   onSwitchPortal?: (portal: 'USER' | 'AGENT' | 'ADMIN') => void;
   onLogout?: () => void;
@@ -44,6 +55,7 @@ interface UserDashboardLayoutProps {
 
 export const UserDashboardLayout: React.FC<UserDashboardLayoutProps> = ({
   currentSection = 'overview',
+  currentUser,
   onNavigateRoute,
   onSwitchPortal,
   onLogout,
@@ -51,23 +63,50 @@ export const UserDashboardLayout: React.FC<UserDashboardLayoutProps> = ({
   const { state } = usePlatformStore();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isPostWizardOpen, setIsPostWizardOpen] = useState(currentSection === 'new-property' || currentSection === 'post-property');
+  const [meUser, setMeUser] = useState<UserResponse | null>(null);
+  const [counts, setCounts] = useState({ favs: 0, inquiries: 0, visits: 0, properties: 0 });
+
+  useEffect(() => {
+    if (!tokenStorage.getAccess()) return;
+    authService
+      .me()
+      .then((res) => {
+        if (res?.data) {
+          setMeUser(res.data);
+          Promise.all([
+            favoritesService.getCount().catch(() => null),
+            inquiriesService.listMine().catch(() => null),
+            visitsService.listByUser(res.data.id).catch(() => null),
+            propertiesService.list({ owner_id: res.data.id, page: 1, page_size: 1 }).catch(() => null),
+          ]).then(([favRes, inqRes, visRes, propRes]) => {
+            setCounts({
+              favs: typeof favRes?.data === 'number' ? favRes.data : 0,
+              inquiries: Array.isArray(inqRes?.data) ? inqRes.data.length : 0,
+              visits: Array.isArray(visRes?.data) ? visRes.data.length : 0,
+              properties: typeof propRes?.total === 'number' ? propRes.total : 0,
+            });
+          });
+        }
+      })
+      .catch(() => {});
+  }, [currentSection]);
 
   const unreadCount = state.notifications.filter(
-    (n) => n.user_id === (state.currentUser?.id || 1) && !n.is_read
+    (n) => n.user_id === (meUser?.id || state.currentUser?.id || 1) && !n.is_read
   ).length;
 
-  const userDisplayName = state.currentUser?.full_name || 'Rahul Sharma';
-  const userDisplayEmail = state.currentUser?.email || 'rahul@gmail.com';
+  const userDisplayName = meUser?.full_name || currentUser?.name || 'User';
+  const userDisplayEmail = meUser?.email || currentUser?.email || '';
 
   const NAV_ITEMS = [
     { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
     { id: 'profile', label: 'My Profile', icon: User, path: '/dashboard/profile' },
-    { id: 'favourites', label: 'My Favourites', icon: Heart, path: '/dashboard/favourites', badge: state.favorites.length || 12 },
-    { id: 'saved-searches', label: 'Saved Searches', icon: Search, path: '/dashboard/saved-searches', badge: state.savedSearches.length || 5 },
-    { id: 'inquiries', label: 'My Inquiries', icon: MessageSquare, path: '/dashboard/inquiries', badge: state.inquiries.length || 8 },
-    { id: 'visits', label: 'My Visits', icon: CalendarDays, path: '/dashboard/visits', badge: state.siteVisits.length || 3 },
-    { id: 'properties', label: 'My Properties', icon: Building2, path: '/dashboard/properties', badge: 2 },
-    { id: 'notifications', label: 'Notifications', icon: Bell, path: '/dashboard/notifications', badge: unreadCount || 3 },
+    { id: 'favourites', label: 'My Favourites', icon: Heart, path: '/dashboard/favourites', badge: counts.favs },
+    { id: 'saved-searches', label: 'Saved Searches', icon: Search, path: '/dashboard/saved-searches', badge: state.savedSearches.length },
+    { id: 'inquiries', label: 'My Inquiries', icon: MessageSquare, path: '/dashboard/inquiries', badge: counts.inquiries },
+    { id: 'visits', label: 'My Visits', icon: CalendarDays, path: '/dashboard/visits', badge: counts.visits },
+    { id: 'properties', label: 'My Properties', icon: Building2, path: '/dashboard/properties', badge: counts.properties },
+    { id: 'notifications', label: 'Notifications', icon: Bell, path: '/dashboard/notifications', badge: unreadCount },
     { id: 'reviews', label: 'Reviews', icon: Star, path: '/dashboard/reviews' },
     { id: 'reports', label: 'Reports', icon: AlertCircle, path: '/dashboard/reports' },
     { id: 'new-property', label: 'Post Property', icon: PlusCircle, path: '/dashboard/new-property' },

@@ -1,5 +1,13 @@
-import React, { useState } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
+import React, { useEffect, useState } from 'react';
+import { AuthUser } from '../../types';
+import {
+  adminPropertiesService,
+  adminAgentsService,
+  adminInquiriesService,
+  adminReportsService,
+  authService,
+  UserResponse,
+} from '../../api';
 import { AdminOverviewView } from './AdminOverviewView';
 import { AdminPropertiesView } from './AdminPropertiesView';
 import { AdminLeadGatekeeperView } from './AdminLeadGatekeeperView';
@@ -41,48 +49,66 @@ import {
 } from 'lucide-react';
 
 interface AdminPortalLayoutProps {
+  currentUser?: AuthUser | null;
   currentSection?: string;
   onNavigateRoute: (route: string, params?: Record<string, string>) => void;
+  onLogout?: () => void;
   onSwitchPortal?: (portal: 'USER' | 'AGENT' | 'ADMIN') => void;
 }
 
 export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
+  currentUser,
   currentSection = 'overview',
   onNavigateRoute,
+  onLogout,
   onSwitchPortal,
 }) => {
-  const { state, logout } = usePlatformStore();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false);
+  const [meUser, setMeUser] = useState<UserResponse | null>(null);
+  const [pendingPropertiesCount, setPendingPropertiesCount] = useState<number | null>(null);
+  const [pendingAgentsCount, setPendingAgentsCount] = useState<number | null>(null);
+  const [pendingLeadsCount, setPendingLeadsCount] = useState<number | null>(null);
+  const [openReportsCount, setOpenReportsCount] = useState<number | null>(null);
 
-  const pendingPropertiesCount = state.properties.filter(
-    (p) => p.status === 'PENDING_VERIFICATION' || p.status === 'PENDING_APPROVAL'
-  ).length;
+  useEffect(() => {
+    let active = true;
+    const loadCounts = async () => {
+      const [meRes, propRes, agRes, inqRes, repRes] = await Promise.allSettled([
+        authService.me(),
+        adminPropertiesService.list({ status: 'PENDING_VERIFICATION', page: 1, page_size: 1 }),
+        adminAgentsService.list({ verification_status: 'PENDING', page: 1, page_size: 1 }),
+        adminInquiriesService.list({ is_admin_approved: false, page: 1, page_size: 1 }),
+        adminReportsService.list({ status: 'OPEN', page: 1, page_size: 1 }),
+      ]);
+      if (!active) return;
+      if (meRes.status === 'fulfilled' && meRes.value.data) setMeUser(meRes.value.data);
+      if (propRes.status === 'fulfilled') setPendingPropertiesCount(propRes.value.total ?? propRes.value.data?.length ?? 0);
+      if (agRes.status === 'fulfilled') setPendingAgentsCount(agRes.value.total ?? agRes.value.data?.length ?? 0);
+      if (inqRes.status === 'fulfilled') setPendingLeadsCount(inqRes.value.total ?? inqRes.value.data?.length ?? 0);
+      if (repRes.status === 'fulfilled') setOpenReportsCount(repRes.value.total ?? repRes.value.data?.length ?? 0);
+    };
+    loadCounts();
+    return () => { active = false; };
+  }, [currentSection]);
 
-  const pendingLeadsCount = state.inquiries.filter((i) => !i.is_admin_approved).length;
-
-  const pendingAgentsCount = state.agents.filter(
-    (a) => a.verification_status === 'PENDING'
-  ).length;
-
-  const openReportsCount = state.reports.filter(
-    (r) => r.status === 'OPEN' || r.status === 'UNDER_REVIEW'
-  ).length;
+  const adminName = meUser?.full_name || currentUser?.full_name || 'Super Admin';
+  const adminEmail = meUser?.email || currentUser?.email || '';
 
   const NAV_ITEMS = [
     { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, path: '/admin/dashboard' },
     { id: 'users', label: 'Users', icon: Users, path: '/admin/users' },
     { id: 'properties', label: 'Properties', icon: Building2, path: '/admin/properties' },
-    { id: 'property-approval', label: 'Property Approval', icon: CheckSquare, path: '/admin/properties', badge: '124' },
+    { id: 'property-approval', label: 'Property Approval', icon: CheckSquare, path: '/admin/properties', badge: pendingPropertiesCount !== null ? String(pendingPropertiesCount) : undefined },
     { id: 'agents', label: 'Agents', icon: Briefcase, path: '/admin/agents' },
-    { id: 'agent-verification', label: 'Agent Verification', icon: ShieldCheck, path: '/admin/agents', badge: '28' },
+    { id: 'agent-verification', label: 'Agent Verification', icon: ShieldCheck, path: '/admin/agents', badge: pendingAgentsCount !== null ? String(pendingAgentsCount) : undefined },
     { id: 'builders', label: 'Builders', icon: HardHat, path: '/admin/builders' },
     { id: 'projects', label: 'Projects', icon: Layers, path: '/admin/projects' },
     { id: 'inquiries', label: 'Inquiries / Leads', icon: MessageSquare, path: '/admin/leads' },
-    { id: 'leads', label: 'Lead Gatekeeper', icon: Lock, path: '/admin/leads', badge: '34' },
+    { id: 'leads', label: 'Lead Gatekeeper', icon: Lock, path: '/admin/leads', badge: pendingLeadsCount !== null ? String(pendingLeadsCount) : undefined },
     { id: 'visits', label: 'Site Visits', icon: CalendarDays, path: '/admin/visits' },
-    { id: 'reports', label: 'Reports / Complaints', icon: ShieldAlert, path: '/admin/reports', badge: '12' },
+    { id: 'reports', label: 'Reports / Complaints', icon: ShieldAlert, path: '/admin/reports', badge: openReportsCount !== null ? String(openReportsCount) : undefined },
     { id: 'reviews', label: 'Reviews', icon: Star, path: '/admin/reviews' },
     { id: 'subscriptions', label: 'Subscriptions', icon: CreditCard, path: '/admin/subscriptions' },
     { id: 'payments', label: 'Payments', icon: Receipt, path: '/admin/payments' },
@@ -93,9 +119,13 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
     { id: 'settings', label: 'Settings', icon: Settings, path: '/admin/settings' },
   ];
 
-  const handleLogout = () => {
-    logout();
-    onNavigateRoute('/');
+  const handleLogout = async () => {
+    if (onLogout) {
+      onLogout();
+    } else {
+      await authService.logout();
+      onNavigateRoute('/');
+    }
   };
 
   return (
@@ -106,8 +136,8 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
             <span className="font-semibold text-slate-200">Admin Governance Active:</span>
-            <span className="font-bold text-amber-400">Root Super Admin</span>
-            <span className="text-slate-400">({state.currentUser?.email || 'admin@99hectares.com'})</span>
+            <span className="font-bold text-amber-400">{adminName}</span>
+            {adminEmail && <span className="text-slate-400">({adminEmail})</span>}
           </div>
 
           <div className="flex items-center gap-2">
@@ -179,11 +209,11 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
               <div className="flex items-center gap-2.5 overflow-hidden">
                 <img
                   src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80"
-                  alt="Amit Sharma"
+                  alt={adminName}
                   className="w-9 h-9 rounded-full object-cover border border-slate-700 shrink-0"
                 />
                 <div className="overflow-hidden">
-                  <p className="text-xs font-bold text-white truncate">Amit Sharma</p>
+                  <p className="text-xs font-bold text-white truncate">{adminName}</p>
                   <p className="text-[10px] text-slate-400 truncate">Super Admin</p>
                 </div>
               </div>
@@ -223,9 +253,7 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
                 className="relative p-2 rounded-lg text-slate-500 hover:bg-slate-100 transition"
               >
                 <Bell className="w-5 h-5" />
-                <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-rose-500 text-white rounded-full text-[9px] font-bold flex items-center justify-center">
-                  3
-                </span>
+                <span className="w-2 h-2 rounded-full bg-rose-500 hidden" />
               </button>
 
               <div className="relative">
@@ -235,11 +263,11 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
                 >
                   <img
                     src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80"
-                    alt="Amit Sharma"
+                    alt={adminName}
                     className="w-8 h-8 rounded-full object-cover border border-slate-200"
                   />
                   <div className="hidden md:block">
-                    <p className="text-xs font-bold text-slate-800 leading-tight">Amit Sharma</p>
+                    <p className="text-xs font-bold text-slate-800 leading-tight">{adminName}</p>
                     <p className="text-[10px] text-slate-500">Super Admin</p>
                   </div>
                   <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden md:block" />

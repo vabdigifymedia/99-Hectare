@@ -4,51 +4,72 @@ import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { AlertCircle, Plus, X, ShieldAlert } from 'lucide-react';
 import { Report } from '../../types/models';
-import { reportsService, tokenStorage, ApiError } from '../../api';
+import { reportsService, propertiesService, tokenStorage, ApiError } from '../../api';
 
-export const UserReportsView: React.FC = () => {
+interface UserReportsViewProps {
+  onNavigateRoute?: (route: string) => void;
+}
+
+export const UserReportsView: React.FC<UserReportsViewProps> = () => {
   const { state, store } = usePlatformStore();
-  const currentUserId = state.currentUser?.id || 1;
   const [apiReports, setApiReports] = useState<Report[]>([]);
+  const [propertyOptions, setPropertyOptions] = useState<{ id: number; title: string }[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
   const fetchMyReports = React.useCallback(() => {
-    if (tokenStorage.getAccess()) {
-      reportsService
-        .listMine()
-        .then((res) => {
-          if (res && Array.isArray(res.data) && res.data.length > 0) {
-            const mapped: Report[] = res.data.map((r) => ({
-              id: r.id,
-              reporter_id: r.reporter_id,
-              reporter_name: state.currentUser?.full_name || 'Me',
-              property_id: r.property_id || undefined,
-              reported_property_title: 'Reported Listing',
-              agent_id: r.agent_id || undefined,
-              builder_id: r.builder_id || undefined,
-              reported_user_id: r.reported_user_id || undefined,
-              reason: (r.reason as any) || 'MISLEADING_INFORMATION',
-              description: r.description || '',
-              status: (r.status as any) || 'OPEN',
-              resolution_notes: r.admin_notes || undefined,
-              resolved_by: r.resolved_by || undefined,
-              resolved_at: r.resolved_at || undefined,
-              created_at: r.created_at,
-              updated_at: r.updated_at,
-            }));
-            setApiReports(mapped);
-          }
-        })
-        .catch(() => {});
+    if (!tokenStorage.getAccess()) {
+      setIsLoading(false);
+      return;
     }
+    setIsLoading(true);
+    setError('');
+    reportsService
+      .listMine()
+      .then((res) => {
+        if (res && Array.isArray(res.data)) {
+          const mapped: Report[] = res.data.map((r) => ({
+            id: r.id,
+            reporter_id: r.reporter_id,
+            reporter_name: state.currentUser?.full_name || 'Me',
+            property_id: r.property_id || undefined,
+            reported_property_title: r.property_id ? `Property #${r.property_id}` : 'Reported Listing',
+            agent_id: r.agent_id || undefined,
+            builder_id: r.builder_id || undefined,
+            reported_user_id: r.reported_user_id || undefined,
+            reason: (r.reason as any) || 'MISLEADING_INFORMATION',
+            description: r.description || '',
+            status: (r.status as any) || 'OPEN',
+            resolution_notes: r.admin_notes || undefined,
+            resolved_by: r.resolved_by || undefined,
+            resolved_at: r.resolved_at || undefined,
+            created_at: r.created_at,
+            updated_at: r.updated_at,
+          }));
+          setApiReports(mapped);
+        }
+      })
+      .catch((err) => {
+        setError(err instanceof ApiError ? err.message : 'Unable to load reports.');
+      })
+      .finally(() => setIsLoading(false));
   }, [state.currentUser?.full_name]);
 
   React.useEffect(() => {
     fetchMyReports();
+    propertiesService
+      .list({ page: 1, page_size: 50 })
+      .then((res) => {
+        if (res?.data && res.data.length > 0) {
+          setPropertyOptions(res.data.map((p) => ({ id: p.id, title: p.title })));
+          setPropertyId(res.data[0].id);
+        }
+      })
+      .catch(() => {});
   }, [fetchMyReports]);
 
-  const storeReports = state.reports.filter((r) => r.reported_by === currentUserId || r.reporter_id === currentUserId);
-  const userReports = apiReports.length > 0 ? apiReports : storeReports;
+  const userReports = apiReports;
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [reason, setReason] = useState('MISLEADING_INFORMATION');
@@ -58,28 +79,27 @@ export const UserReportsView: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
-    if (tokenStorage.getAccess()) {
-      try {
-        await reportsService.create({
-          property_id: propertyId,
-          reason,
-          description,
-        });
-        fetchMyReports();
-      } catch (err) {
-        console.error('Failed to submit report via API:', err);
-      }
+    setError('');
+    try {
+      await reportsService.create({
+        property_id: propertyId,
+        reason,
+        description,
+      });
+      store.addReport({
+        property_id: propertyId,
+        reported_property_title: propertyOptions.find((p) => p.id === propertyId)?.title || `Property #${propertyId}`,
+        reason,
+        description,
+      });
+      await fetchMyReports();
+      setIsModalOpen(false);
+      setDescription('');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to submit report.');
+    } finally {
+      setIsSubmitting(false);
     }
-    store.addReport({
-      property_id: propertyId,
-      reported_property_title: state.properties.find((p) => p.id === propertyId)?.title || 'Property Listing',
-      reason,
-      description,
-    });
-    setIsSubmitting(false);
-    setIsModalOpen(false);
-    setDescription('');
-    alert('Report submitted to Trust & Safety moderation.');
   };
 
   return (
@@ -103,7 +123,17 @@ export const UserReportsView: React.FC = () => {
         </button>
       </div>
 
-      {userReports.length === 0 ? (
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+          {error}
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+          Loading reports...
+        </div>
+      ) : userReports.length === 0 ? (
         <EmptyState
           icon={ShieldAlert}
           title="No Active Reports"
@@ -174,7 +204,7 @@ export const UserReportsView: React.FC = () => {
                   onChange={(e) => setPropertyId(Number(e.target.value))}
                   className="w-full text-sm border border-slate-300 rounded-lg p-2.5 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
-                  {state.properties.map((p) => (
+                  {propertyOptions.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.title}
                     </option>

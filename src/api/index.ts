@@ -4,7 +4,7 @@
 // ============================================================================
 
 // ── Core client & token helpers ──────────────────────────────────────────────
-export { http, tokenStorage } from './client';
+export { http, tokenStorage, API_BASE_URL } from './client';
 
 // ── Typed error class ─────────────────────────────────────────────────────────
 export { ApiError } from './types';

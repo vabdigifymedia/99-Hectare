@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { 
@@ -14,50 +13,52 @@ import {
   KeyRound, 
   UserCog,
   Mail,
-  Phone
+  Phone,
+  AlertCircle
 } from 'lucide-react';
 import { User, UserRole } from '../../types/models';
 
 import { adminUsersService, tokenStorage, ApiError } from '../../api';
 
 export const AdminUsersView: React.FC = () => {
-  const { state, store } = usePlatformStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [apiUsers, setApiUsers] = useState<User[]>([]);
+  const [totalUsers, setTotalUsers] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [mutationNotice, setMutationNotice] = useState('');
 
   const fetchUsers = React.useCallback(async () => {
-    if (tokenStorage.getAccess()) {
-      setIsLoading(true);
-      setError('');
-      try {
-        const roleParam = roleFilter !== 'ALL' ? roleFilter.toLowerCase() : undefined;
-        const res = await adminUsersService.list({
-          role: roleParam,
-          search: searchQuery.trim() || undefined,
-        });
-        if (res && Array.isArray(res.data)) {
-          const mapped: User[] = res.data.map((u) => ({
-            id: u.id,
-            full_name: u.full_name,
-            email: u.email,
-            phone: u.phone || '',
-            role: (u.role?.toUpperCase() as any) || 'USER',
-            is_active: u.is_active,
-            is_verified: u.is_verified,
-            created_at: u.created_at,
-            updated_at: u.updated_at,
-          }));
-          setApiUsers(mapped);
-        }
-      } catch (err: any) {
-        console.error('Failed to fetch admin users:', err);
-        setError(err instanceof ApiError ? err.message : 'Failed to load user directory from backend.');
-      } finally {
-        setIsLoading(false);
+    if (!tokenStorage.getAccess()) return;
+    setIsLoading(true);
+    setError('');
+    try {
+      const roleParam = roleFilter !== 'ALL' ? (roleFilter === 'USER' ? 'buyer' : roleFilter.toLowerCase()) : undefined;
+      const res = await adminUsersService.list({
+        role: roleParam,
+        search: searchQuery.trim() || undefined,
+        page_size: 100,
+      });
+      if (res && Array.isArray(res.data)) {
+        const mapped: User[] = res.data.map((u) => ({
+          id: u.id,
+          full_name: u.full_name,
+          email: u.email,
+          phone: u.phone || '',
+          role: (u.role?.toLowerCase() as UserRole) || 'buyer',
+          is_active: u.is_active,
+          is_verified: u.is_verified,
+          created_at: u.created_at,
+          updated_at: u.updated_at,
+        }));
+        setApiUsers(mapped);
+        setTotalUsers(res.total ?? mapped.length);
       }
+    } catch (err: any) {
+      setError(err instanceof ApiError ? err.message : 'Failed to load user directory from backend.');
+    } finally {
+      setIsLoading(false);
     }
   }, [roleFilter, searchQuery]);
 
@@ -65,9 +66,7 @@ export const AdminUsersView: React.FC = () => {
     fetchUsers();
   }, [fetchUsers]);
 
-  const sourceUsers = apiUsers.length > 0 ? apiUsers : state.users;
-
-  const filteredUsers = sourceUsers.filter((u) => {
+  const filteredUsers = apiUsers.filter((u) => {
     const matchesSearch =
       u.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       u.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -75,31 +74,37 @@ export const AdminUsersView: React.FC = () => {
 
     if (!matchesSearch) return false;
     if (roleFilter === 'ALL') return true;
-    return u.role === roleFilter;
+    const expected = roleFilter === 'USER' ? 'buyer' : roleFilter.toLowerCase();
+    return u.role === expected;
   });
 
-  const handleToggleStatus = (u: User) => {
-    store.updateUserStatus(u.id, !u.is_active);
-    setApiUsers((prev) => prev.map((item) => item.id === u.id ? { ...item, is_active: !item.is_active } : item));
+  const handleToggleStatus = (_u: User) => {
+    setMutationNotice('Backend API does not yet expose an admin endpoint to activate/suspend user accounts (PATCH /api/v1/admin/users/{id}).');
   };
 
-  const handleToggleVerified = (u: User) => {
-    store.updateUserVerification(u.id, !u.is_verified);
-    setApiUsers((prev) => prev.map((item) => item.id === u.id ? { ...item, is_verified: !item.is_verified } : item));
+  const handleToggleVerified = (_u: User) => {
+    setMutationNotice('Backend API does not yet expose an admin endpoint to verify user accounts (PATCH /api/v1/admin/users/{id}).');
   };
 
-  const handleRoleChange = (userId: number, nextRole: UserRole) => {
-    store.updateUserRole(userId, nextRole);
-    setApiUsers((prev) => prev.map((item) => item.id === userId ? { ...item, role: nextRole } : item));
+  const handleRoleChange = (_userId: number, _nextRole: UserRole) => {
+    setMutationNotice('Backend API does not yet expose an admin endpoint to change user roles (PATCH /api/v1/admin/users/{id}).');
   };
 
   return (
     <div className="space-y-6">
+      {(error || mutationNotice) && (
+        <div className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
+          error ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-amber-50 border-amber-200 text-amber-800'
+        }`}>
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error || mutationNotice}</span>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
             <Users className="w-5 h-5 text-blue-600" />
-            <span>Platform User Directory & Role Permissions ({state.users.length})</span>
+            <span>Platform User Directory & Role Permissions ({totalUsers})</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Manage authenticated buyer accounts, broker privileges, builder identities, and administrator roles.

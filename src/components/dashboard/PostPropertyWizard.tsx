@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
+import React, { useEffect, useState } from 'react';
 import { LocationCascadeSelector } from '../common/LocationCascadeSelector';
 import { 
   Building2, 
@@ -19,26 +18,36 @@ import {
   MapPin,
   ShieldCheck,
   Star,
-  Trash2
+  Trash2,
+  AlertCircle
 } from 'lucide-react';
 import { PropertyType, ListingType, AreaUnit, FurnishingStatus, DirectionFacing, ConstructionStatus } from '../../types/models';
-import { propertiesService, tokenStorage } from '../../api';
+import { propertiesService, agentsService, amenitiesService, tokenStorage, ApiError, AmenityResponse, PropertyCreate } from '../../api';
 
 interface PostPropertyWizardProps {
-  onCancel: () => void;
-  onSuccess: (slug: string) => void;
-  onNavigateRoute: (route: string) => void;
+  onCancel?: () => void;
+  onComplete?: () => void;
+  onSuccess?: (slug: string) => void;
+  onNavigateRoute?: (route: string) => void;
 }
 
 export const PostPropertyWizard: React.FC<PostPropertyWizardProps> = ({
   onCancel,
+  onComplete,
   onSuccess,
   onNavigateRoute
 }) => {
-  const { state, store } = usePlatformStore();
   const [currentStep, setCurrentStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [amenitiesList, setAmenitiesList] = useState<AmenityResponse[]>([]);
+
+  useEffect(() => {
+    amenitiesService.list()
+      .then((res) => setAmenitiesList(Array.isArray(res.data) ? res.data : []))
+      .catch(() => setAmenitiesList([]));
+  }, []);
 
   // Form State
   const [propertyType, setPropertyType] = useState<PropertyType>('apartment');
@@ -191,154 +200,96 @@ export const PostPropertyWizard: React.FC<PostPropertyWizardProps> = ({
   };
 
   const handleSubmit = async () => {
-    setIsSubmitting(true);
-    let createdBackendId: number | undefined = undefined;
-
-    if (tokenStorage.getAccess()) {
-      try {
-        const payload: any = {
-          title: title || `${propertyType.toUpperCase()} in ${locationData.localityName || 'Gurugram'}`,
-          description: description || undefined,
-          property_type: propertyType,
-          listing_type: listingType.toUpperCase() === 'RENT' ? 'RENT' : 'SALE',
-          price: Number(price) || 10000000,
-          price_per_sqft: Number(pricePerSqft) || undefined,
-          maintenance_charge: Number(maintenanceCharge) || undefined,
-          security_deposit: Number(securityDeposit) || undefined,
-          booking_amount: Number(bookingAmount) || undefined,
-          is_price_negotiable: isPriceNegotiable,
-          carpet_area: Number(carpetArea) || undefined,
-          built_up_area: Number(builtUpArea) || undefined,
-          super_built_up_area: Number(superBuiltUpArea) || undefined,
-          plot_area: Number(plotArea) || undefined,
-          area_unit: areaUnit || 'SQFT',
-          bedrooms: bedrooms || undefined,
-          bathrooms: bathrooms || undefined,
-          balconies: balconies || undefined,
-          floor_number: floorNumber || undefined,
-          total_floors: totalFloors || undefined,
-          furnishing_status: furnishingStatus || undefined,
-          facing: facing || undefined,
-          parking_spaces: parkingSpaces || undefined,
-          property_age: propertyAge || undefined,
-          year_built: yearBuilt || undefined,
-          construction_status: constructionStatus || undefined,
-          possession_date: possessionDate || undefined,
-          country_id: locationData.countryId || undefined,
-          state_id: locationData.stateId || undefined,
-          city_id: locationData.cityId || undefined,
-          locality_id: locationData.localityId || undefined,
-          sub_locality_id: locationData.subLocalityId || undefined,
-          address: address || undefined,
-          landmark: landmark || undefined,
-          pincode: pincode || undefined,
-          rera_number: reraNumber || undefined,
-          ownership_type: ownershipType || undefined,
-        };
-
-        const res = await propertiesService.create(payload);
-        if (res?.data?.id) {
-          createdBackendId = res.data.id;
-          if (selectedAmenities.length > 0) {
-            propertiesService.setAmenities(res.data.id, { amenity_ids: selectedAmenities }).catch(() => {});
-          }
-          if (images.length > 0) {
-            images.forEach((imgUrl, i) => {
-              propertiesService.addMedia(res.data.id, {
-                media_type: 'IMAGE',
-                url: imgUrl,
-                is_primary: i === primaryImageIndex,
-                sort_order: i,
-              }).catch(() => {});
-            });
-          }
-        }
-      } catch (err) {
-        console.error('Failed to post property to backend API:', err);
-      }
+    setSubmitError(null);
+    if (!tokenStorage.getAccess()) {
+      setSubmitError('Please sign in to publish a property listing.');
+      return;
     }
 
-    const newProperty = store.addProperty({
-      id: createdBackendId,
-      title: title || `${propertyType.toUpperCase()} in ${locationData.localityName || 'Gurugram'}`,
-      description,
-      property_type: propertyType,
-      listing_type: listingType,
-      price: Number(price) || 10000000,
-      price_per_sqft: Number(pricePerSqft) || undefined,
-      maintenance_charge: Number(maintenanceCharge) || undefined,
-      security_deposit: Number(securityDeposit) || undefined,
-      booking_amount: Number(bookingAmount) || undefined,
-      is_price_negotiable: isPriceNegotiable,
-      carpet_area: Number(carpetArea) || undefined,
-      built_up_area: Number(builtUpArea) || undefined,
-      super_built_up_area: Number(superBuiltUpArea) || undefined,
-      plot_area: Number(plotArea) || undefined,
-      area_unit: areaUnit,
-      bedrooms,
-      bathrooms,
-      balconies,
-      floor_number: floorNumber,
-      total_floors: totalFloors,
-      furnishing_status: furnishingStatus,
-      facing,
-      parking_spaces: parkingSpaces,
-      property_age: propertyAge,
-      year_built: yearBuilt,
-      construction_status: constructionStatus,
-      possession_date: possessionDate,
-      country_id: locationData.countryId,
-      state_id: locationData.stateId,
-      city_id: locationData.cityId,
-      locality_id: locationData.localityId,
-      sub_locality_id: locationData.subLocalityId,
-      city_name: locationData.cityName || 'Gurugram',
-      locality_name: locationData.localityName || 'Golf Course Road',
-      sub_locality_name: locationData.subLocalityName,
-      address,
-      landmark,
-      pincode,
-      rera_number: reraNumber,
-      ownership_type: ownershipType,
-      amenity_ids: selectedAmenities,
-      cover_image: images[primaryImageIndex] || images[0],
-      gallery_images: images,
-      residential_details: ['apartment', 'villa', 'house'].includes(propertyType)
-        ? {
-            servant_room: servantRoom,
-            study_room: studyRoom,
-            pooja_room: poojaRoom,
-            store_room: storeRoom,
-            electricity_available: electricityAvailable,
-            water_supply: waterSupply,
-            gas_pipeline: gasPipeline,
-          }
-        : undefined,
-      commercial_details: propertyType === 'commercial'
-        ? {
-            commercial_sub_type: commercialSubType,
-            washrooms,
-            conference_rooms: conferenceRooms,
-            cabins,
-            pantry,
-            reception_area: receptionArea,
-            power_backup: powerBackup,
-          }
-        : undefined,
-      plot_details: propertyType === 'plot'
-        ? {
-            plot_length: Number(plotLength) || 50,
-            plot_width: Number(plotWidth) || 30,
-            road_width: Number(roadWidth) || 12,
-            boundary_wall: boundaryWall,
-            corner_plot: cornerPlot,
-            gated_community: gatedCommunity,
-          }
-        : undefined,
-    });
+    setIsSubmitting(true);
+    try {
+      const apiListingType =
+        propertyType === 'commercial'
+          ? 'COMMERCIAL'
+          : propertyType === 'plot'
+            ? 'PLOT'
+            : listingType.toUpperCase() === 'RENT'
+              ? 'RENT'
+              : 'SALE';
 
-    setIsSubmitting(false);
-    setSubmitSuccess(true);
+      const payload: PropertyCreate = {
+        title: title || `${propertyType.toUpperCase()} in ${locationData.localityName || 'Gurugram'}`,
+        description: description || undefined,
+        property_type: propertyType,
+        listing_type: apiListingType,
+        price: Number(price) || 10000000,
+        price_per_sqft: Number(pricePerSqft) || undefined,
+        maintenance_charge: Number(maintenanceCharge) || undefined,
+        security_deposit: Number(securityDeposit) || undefined,
+        booking_amount: Number(bookingAmount) || undefined,
+        is_price_negotiable: isPriceNegotiable,
+        carpet_area: Number(carpetArea) || undefined,
+        built_up_area: Number(builtUpArea) || undefined,
+        super_built_up_area: Number(superBuiltUpArea) || undefined,
+        plot_area: Number(plotArea) || undefined,
+        area_unit: areaUnit || 'SQFT',
+        bedrooms: bedrooms || undefined,
+        bathrooms: bathrooms || undefined,
+        balconies: balconies || undefined,
+        floor_number: floorNumber || undefined,
+        total_floors: totalFloors || undefined,
+        furnishing_status: furnishingStatus || undefined,
+        facing: facing || undefined,
+        parking_spaces: parkingSpaces || undefined,
+        property_age: propertyAge || undefined,
+        year_built: yearBuilt || undefined,
+        construction_status: constructionStatus || undefined,
+        possession_date: possessionDate || undefined,
+        country_id: locationData.countryId || undefined,
+        state_id: locationData.stateId || undefined,
+        city_id: locationData.cityId || undefined,
+        locality_id: locationData.localityId || undefined,
+        sub_locality_id: locationData.subLocalityId || undefined,
+        address: address || undefined,
+        landmark: landmark || undefined,
+        pincode: pincode || undefined,
+        rera_number: reraNumber || undefined,
+        ownership_type: ownershipType || undefined,
+      };
+
+      const isAgentRole = tokenStorage.getRole()?.toLowerCase() === 'agent';
+      const res = isAgentRole
+        ? await agentsService.createProperty(payload)
+        : await propertiesService.create(payload);
+
+      const createdId = res?.data?.id;
+      if (createdId) {
+        const followUps: Promise<unknown>[] = [];
+        if (selectedAmenities.length > 0) {
+          followUps.push(propertiesService.setAmenities(createdId, { amenity_ids: selectedAmenities }));
+        }
+        images.forEach((imgUrl, i) => {
+          followUps.push(
+            propertiesService.addMedia(createdId, {
+              media_type: 'IMAGE',
+              url: imgUrl,
+              is_primary: i === primaryImageIndex,
+              sort_order: i,
+            })
+          );
+        });
+        if (followUps.length > 0) {
+          await Promise.allSettled(followUps);
+        }
+      }
+
+      setSubmitSuccess(true);
+      onSuccess?.(res?.data?.slug || String(createdId || ''));
+    } catch (err) {
+      setSubmitError(err instanceof ApiError ? err.message : 'Failed to submit property listing.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   if (submitSuccess) {
@@ -354,7 +305,10 @@ export const PostPropertyWizard: React.FC<PostPropertyWizardProps> = ({
         </p>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
           <button
-            onClick={() => onNavigateRoute('/dashboard/properties')}
+            onClick={() => {
+              if (onComplete) onComplete();
+              else onNavigateRoute?.('/dashboard/properties');
+            }}
             className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm transition"
           >
             View My Properties
@@ -1059,7 +1013,9 @@ export const PostPropertyWizard: React.FC<PostPropertyWizardProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {state.amenities.map((amenity) => {
+              {amenitiesList.length === 0 ? (
+                <p className="text-xs text-slate-500 col-span-full">No amenities loaded from backend.</p>
+              ) : amenitiesList.map((amenity) => {
                 const isChecked = selectedAmenities.includes(amenity.id);
                 return (
                   <button
@@ -1184,6 +1140,12 @@ export const PostPropertyWizard: React.FC<PostPropertyWizardProps> = ({
         {/* STEP 12: REVIEW & PREVIEW */}
         {currentStep === 12 && (
           <div className="space-y-6">
+            {submitError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{submitError}</span>
+              </div>
+            )}
             <div>
               <h3 className="text-base font-semibold text-slate-900">Review Listing Summary</h3>
               <p className="text-xs text-slate-500 mt-1">Verify all specifications before submitting to platform moderation.</p>

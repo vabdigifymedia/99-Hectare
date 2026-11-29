@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Plus, Upload, Check, Building2, MapPin, IndianRupee } from 'lucide-react';
 import { Property, PropertyMode, PropertyType } from '../types';
+import { propertiesService, locationsService, tokenStorage, ApiError } from '../api';
+import { mapPropertyResponseToHomeProperty } from '../utils/propertyAdapter';
 
 interface ListPropertyModalProps {
   isOpen: boolean;
@@ -13,12 +15,11 @@ export const ListPropertyModal: React.FC<ListPropertyModalProps> = ({
   onClose,
   onAddProperty,
 }) => {
-  if (!isOpen) return null;
-
   const [mode, setMode] = useState<PropertyMode>('Buy');
   const [type, setType] = useState<PropertyType>('Apartment');
   const [title, setTitle] = useState('');
   const [city, setCity] = useState('Gurgaon');
+  const [cities, setCities] = useState<{ id: number; name: string }[]>([]);
   const [locality, setLocality] = useState('');
   const [priceNumber, setPriceNumber] = useState('');
   const [priceUnit, setPriceUnit] = useState<'Lakh' | 'Cr'>('Cr');
@@ -28,43 +29,81 @@ export const ListPropertyModal: React.FC<ListPropertyModalProps> = ({
   const [parking, setParking] = useState('1');
   const [status, setStatus] = useState<'Ready to Move' | 'Under Construction' | 'New Launch'>('Ready to Move');
   const [description, setDescription] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState('');
   const [imageUrl, setImageUrl] = useState(
-    'https://lh3.googleusercontent.com/aida-public/AB6AXuBreAoeV66AUudso5RIyZ4yJOdaomwJPE-l-apuEi5dz8B5PBwNebChPV9hyzgFqo1njFNy9rRpILJ1s1AlW944IwnSeygjCyjZXtiNLoJulj-LVJcknDJclw3zZiWZ7DSaDvB4sdIPolR6hkdjxlyK9pXxu8wmpT5s8Es2CxdviqlIFHYERkpKtN-MWAASNRg_r-T3PKYUieQKxSrT1WrJFe2m0fIEnJHEpLpLMYrQ8UR8Il_SgmUJQg'
+    'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80'
   );
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (isOpen) {
+      locationsService.listCities().then((res) => {
+        if (res?.data && res.data.length > 0) setCities(res.data);
+      }).catch(() => {});
+    }
+  }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
+
+    if (!tokenStorage.getAccess()) {
+      setError('Please sign in first to publish a property listing.');
+      return;
+    }
 
     const numericPrice = parseFloat(priceNumber) || 1.5;
     const finalPrice = priceUnit === 'Cr' ? numericPrice * 10000000 : numericPrice * 100000;
-    const priceInLakhs = priceUnit === 'Cr' ? numericPrice * 100 : numericPrice;
-    const displayPrice = `₹ ${numericPrice} ${priceUnit}`;
+    const numericArea = parseFloat(area.replace(/[^0-9.]/g, '')) || 1800;
+    const bhkNum = parseInt(bhk, 10) || 3;
+    const matchedCity = cities.find(
+      (c) =>
+        c.name.toLowerCase() === city.toLowerCase() ||
+        (city.toLowerCase() === 'gurgaon' && c.name.toLowerCase().includes('gurugram')) ||
+        (city.toLowerCase() === 'bangalore' && c.name.toLowerCase().includes('bengaluru'))
+    );
 
-    const newProperty: Property = {
-      id: `prop-user-${Date.now()}`,
-      title: title || `${bhk} ${type} in ${locality || city}`,
-      mode,
-      type,
-      location: locality ? `${locality}, ${city}` : city,
-      city,
-      price: finalPrice,
-      numericPriceLakhs: priceInLakhs,
-      priceDisplay: displayPrice,
-      area: area || '1,800 sq.ft',
-      bhk: type === 'Plot' ? undefined : bhk,
-      baths: type === 'Plot' ? undefined : parseInt(baths, 10) || 2,
-      parking: type === 'Plot' ? undefined : parseInt(parking, 10) || 1,
-      status,
-      isFeatured: true,
-      image: imageUrl,
-      galleryImages: [imageUrl],
-      description: description || `Newly listed premium property located in the heart of ${city}. Verified legal documentation with high appreciation potential.`,
-      amenities: ['Clubhouse', '24/7 Security', 'Power Backup', 'Gymnasium', 'Landscaped Gardens'],
-      reraId: 'RERA/REG/2026/VERIFIED'
-    };
+    const listingTypeApi =
+      mode === 'Rent' ? 'RENT' : mode === 'Commercial' ? 'COMMERCIAL' : type === 'Plot' ? 'PLOT' : 'SALE';
 
-    onAddProperty(newProperty);
-    onClose();
+    setIsSubmitting(true);
+    try {
+      const res = await propertiesService.create({
+        title: title.trim() || `${bhk} ${type} in ${locality || city}`,
+        property_type: type.toLowerCase(),
+        listing_type: listingTypeApi,
+        price: finalPrice,
+        carpet_area: numericArea,
+        area_unit: 'SQFT',
+        bedrooms: type === 'Plot' ? undefined : bhkNum,
+        bathrooms: type === 'Plot' ? undefined : parseInt(baths, 10) || 2,
+        parking_spaces: type === 'Plot' ? undefined : parseInt(parking, 10) || 1,
+        construction_status: status === 'Under Construction' ? 'under_construction' : 'ready_to_move',
+        city_id: matchedCity?.id,
+        address: locality ? `${locality}, ${city}` : city,
+        landmark: locality || undefined,
+        description: description.trim() || undefined,
+      });
+
+      if (res?.data) {
+        if (imageUrl) {
+          await propertiesService.addMedia(res.data.id, {
+            media_type: 'IMAGE',
+            url: imageUrl,
+            is_primary: true,
+            sort_order: 0,
+          }).catch(() => {});
+        }
+        onAddProperty(mapPropertyResponseToHomeProperty(res.data));
+      }
+      onClose();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Unable to publish listing. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -264,13 +303,20 @@ export const ListPropertyModal: React.FC<ListPropertyModalProps> = ({
             />
           </div>
 
+          {error && (
+            <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              {error}
+            </div>
+          )}
+
           {/* Submit */}
           <div className="pt-2">
             <button
               type="submit"
-              className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-md transition cursor-pointer text-xs sm:text-sm"
+              disabled={isSubmitting}
+              className="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold rounded-xl shadow-md transition cursor-pointer text-xs sm:text-sm"
             >
-              Publish Property Listing (Instant Active)
+              {isSubmitting ? 'Publishing Listing...' : 'Publish Property Listing'}
             </button>
           </div>
 

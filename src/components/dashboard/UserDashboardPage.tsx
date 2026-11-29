@@ -13,12 +13,16 @@ interface UserDashboardPageProps {
 }
 
 export const UserDashboardPage: React.FC<UserDashboardPageProps> = ({
+  currentUser,
   onNavigateRoute,
+  onLogout,
   section = 'overview',
 }) => {
   return (
     <UserDashboardLayout
       currentSection={section}
+      currentUser={currentUser}
+      onLogout={onLogout}
       onNavigateRoute={onNavigateRoute}
       onSwitchPortal={(portal) => {
         if (portal === 'AGENT') onNavigateRoute('/agent/dashboard');

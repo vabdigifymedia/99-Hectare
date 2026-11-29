@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
-import { 
+import React, { useEffect, useState } from 'react';
+import {
   Heart, 
   Search, 
   FileText, 
@@ -17,120 +16,163 @@ import {
   Check, 
   Plus,
   SlidersHorizontal,
-  ChevronDown
+  ChevronDown,
+  AlertCircle
 } from 'lucide-react';
+import {
+  authService,
+  favoritesService,
+  inquiriesService,
+  visitsService,
+  propertiesService,
+  ApiError,
+  UserResponse,
+  PropertyResponse,
+  InquiryResponse,
+  VisitResponse,
+} from '../../api';
 
 interface UserOverviewViewProps {
   onNavigateRoute: (route: string, params?: Record<string, string>) => void;
   onOpenNewPropertyWizard: () => void;
 }
 
+const formatOverviewPrice = (price: number | string | null | undefined) => {
+  const num = Number(price || 0);
+  if (!num) return 'Price on Request';
+  if (num >= 10000000) return `₹ ${(num / 10000000).toFixed(2)} Cr`;
+  if (num >= 100000) return `₹ ${(num / 100000).toFixed(1)} Lakh`;
+  return `₹ ${num.toLocaleString('en-IN')}`;
+};
+
 export const UserOverviewView: React.FC<UserOverviewViewProps> = ({
   onNavigateRoute,
   onOpenNewPropertyWizard,
 }) => {
-  const { state } = usePlatformStore();
-  const [searchLocation, setSearchLocation] = useState('Gurgaon, Sector 57');
+  const [searchLocation, setSearchLocation] = useState('');
   const [propertyType, setPropertyType] = useState('Any');
   const [modeType, setModeType] = useState('Any');
   const [budget, setBudget] = useState('Any');
 
-  const userDisplayName = state.currentUser?.full_name?.split(' ')[0] || 'Rahul';
+  const [currentUser, setCurrentUser] = useState<UserResponse | null>(null);
+  const [favCount, setFavCount] = useState(0);
+  const [inquiries, setInquiries] = useState<InquiryResponse[]>([]);
+  const [visits, setVisits] = useState<VisitResponse[]>([]);
+  const [recentProps, setRecentProps] = useState<PropertyResponse[]>([]);
+  const [recommendedProps, setRecommendedProps] = useState<PropertyResponse[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const loadOverview = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const [meRes, favCountRes, inqRes, propsRes] = await Promise.allSettled([
+          authService.me(),
+          favoritesService.getCount(),
+          inquiriesService.listMine(),
+          propertiesService.list({ page: 1, page_size: 4 }),
+        ]);
+
+        if (!active) return;
+
+        let loadedUser: UserResponse | null = null;
+        if (meRes.status === 'fulfilled' && meRes.value.data) {
+          loadedUser = meRes.value.data;
+          setCurrentUser(loadedUser);
+        }
+
+        if (favCountRes.status === 'fulfilled') {
+          const val = favCountRes.value.data;
+          setFavCount(typeof val === 'number' ? val : 0);
+        }
+
+        if (inqRes.status === 'fulfilled') {
+          setInquiries(Array.isArray(inqRes.value.data) ? inqRes.value.data : []);
+        }
+
+        if (propsRes.status === 'fulfilled') {
+          setRecommendedProps(Array.isArray(propsRes.value.data) ? propsRes.value.data : []);
+        }
+
+        if (loadedUser?.id) {
+          try {
+            const vRes = await visitsService.listByUser(loadedUser.id);
+            if (active) setVisits(Array.isArray(vRes.data) ? vRes.data : []);
+          } catch {
+            if (active) setVisits([]);
+          }
+        }
+
+        try {
+          const rawIds = JSON.parse(localStorage.getItem('recentlyViewed') || '[]');
+          const ids = Array.isArray(rawIds) ? rawIds.slice(0, 3) : [];
+          if (ids.length > 0) {
+            const detailResults = await Promise.allSettled(
+              ids.map((id: number | string) => propertiesService.get(id))
+            );
+            const loaded = detailResults
+              .filter((r): r is PromiseFulfilledResult<any> => r.status === 'fulfilled' && Boolean(r.value?.data))
+              .map((r) => r.value.data as PropertyResponse);
+            if (active) setRecentProps(loaded);
+          }
+        } catch {
+          if (active) setRecentProps([]);
+        }
+      } catch (err) {
+        if (active) setError(err instanceof ApiError ? err.message : 'Failed to load dashboard overview.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    loadOverview();
+    return () => { active = false; };
+  }, []);
+
+  const userDisplayName = currentUser?.full_name?.split(' ')[0] || 'User';
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onNavigateRoute('/buy', { location: 'gurgaon', propertyType: propertyType !== 'Any' ? propertyType.toLowerCase() : '' });
+    const targetRoute = modeType === 'Rent' ? '/rent' : '/buy';
+    onNavigateRoute(targetRoute, {
+      location: searchLocation.trim() ? searchLocation.trim().toLowerCase() : '',
+      propertyType: propertyType !== 'Any' ? propertyType.toLowerCase() : '',
+    });
   };
 
-  // Mock recently viewed properties matching Customer reference image
-  const recentlyViewed = [
-    {
-      id: 'rv-1',
-      title: '3 BHK Luxury Apartment',
-      location: 'Sector 57, Gurgaon',
-      price: '₹ 1.25 Cr',
-      area: '1,850 sq.ft',
-      bhk: '3 BHK',
-      baths: '3 Bath',
-      parking: '2 Parking',
-      status: 'Ready to Move',
-      type: 'Apartment',
-      image: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=600&auto=format&fit=crop&q=80',
-      verified: true
-    },
-    {
-      id: 'rv-2',
-      title: 'Luxury Villa',
-      location: 'Golf Course Road, Gurgaon',
-      price: '₹ 4.80 Cr',
-      area: '3,200 sq.ft',
-      bhk: '4 BHK',
-      baths: '4 Bath',
-      parking: '2 Parking',
-      status: 'Under Construction',
-      type: 'Villa',
-      image: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=600&auto=format&fit=crop&q=80',
-      verified: false
-    },
-    {
-      id: 'rv-3',
-      title: '2 BHK Apartment',
-      location: 'Sector 62, Noida',
-      price: '₹ 85 Lakh',
-      area: '1,250 sq.ft',
-      bhk: '2 BHK',
-      baths: '2 Bath',
-      parking: '1 Parking',
-      status: 'Ready to Move',
-      type: 'Apartment',
-      image: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=600&auto=format&fit=crop&q=80',
-      verified: false
-    }
-  ];
+  const mapPropertyCard = (p: PropertyResponse) => {
+    const primaryMedia = p.media?.find((m) => m.is_primary) || p.media?.[0];
+    return {
+      id: String(p.id),
+      slug: p.slug || String(p.id),
+      title: p.title,
+      location: [p.locality?.name, p.city?.name].filter(Boolean).join(', ') || p.address || 'India',
+      price: formatOverviewPrice(p.price),
+      area: p.carpet_area ? `${Number(p.carpet_area).toLocaleString('en-IN')} ${p.area_unit || 'sq.ft'}` : 'Area N/A',
+      bhk: p.bedrooms ? `${p.bedrooms} BHK` : (p.property_type || 'Property').toUpperCase(),
+      baths: p.bathrooms ? `${p.bathrooms} Bath` : '—',
+      parking: p.parking_spaces ? `${p.parking_spaces} Parking` : 'Parking N/A',
+      status: p.construction_status?.replace(/_/g, ' ') || p.status,
+      type: p.property_type || 'Property',
+      image:
+        primaryMedia?.url ||
+        'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=600&auto=format&fit=crop&q=80',
+      verified: p.is_verified || p.status === 'APPROVED' || p.status === 'ACTIVE',
+    };
+  };
 
-  // Recommended properties matching Customer reference image
-  const recommended = [
-    {
-      id: 'rec-1',
-      title: '3 BHK Apartment',
-      location: 'Sector 56, Gurgaon',
-      price: '₹ 1.18 Cr',
-      area: '1,720 sq.ft',
-      bhk: '3 BHK',
-      baths: '3 Bath',
-      image: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=600&auto=format&fit=crop&q=80'
-    },
-    {
-      id: 'rec-2',
-      title: '4 BHK Villa',
-      location: 'Golf Course Road, Gurgaon',
-      price: '₹ 6.50 Cr',
-      area: '3,800 sq.ft',
-      bhk: '4 BHK',
-      baths: '4 Bath',
-      image: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=600&auto=format&fit=crop&q=80'
-    },
-    {
-      id: 'rec-3',
-      title: '2 BHK Apartment',
-      location: 'Noida Extension, Noida',
-      price: '₹ 72 Lakh',
-      area: '1,150 sq.ft',
-      bhk: '2 BHK',
-      baths: '2 Bath',
-      image: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=600&auto=format&fit=crop&q=80'
-    },
-    {
-      id: 'rec-4',
-      title: 'Commercial Office Space',
-      location: 'MG Road, Gurgaon',
-      price: '₹ 2.40 Cr',
-      area: '2,500 sq.ft',
-      bhk: 'Office',
-      baths: '2 Parking',
-      image: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=600&auto=format&fit=crop&q=80'
-    }
-  ];
+  const recentlyViewed = recentProps.map(mapPropertyCard);
+  const recommended = recommendedProps.map(mapPropertyCard);
+
+  const upcomingVisitsCount = visits.filter((v) =>
+    ['PENDING', 'SCHEDULED', 'CONFIRMED'].includes((v.status || '').toUpperCase())
+  ).length;
+  const nextVisit = visits.find((v) =>
+    ['PENDING', 'SCHEDULED', 'CONFIRMED'].includes((v.status || '').toUpperCase())
+  ) || visits[0];
 
   return (
     <div className="space-y-6">
@@ -251,7 +293,7 @@ export const UserOverviewView: React.FC<UserOverviewViewProps> = ({
               <Heart className="w-4 h-4 fill-rose-600" />
             </div>
             <div>
-              <div className="text-xl font-bold text-slate-900 leading-tight">12</div>
+              <div className="text-xl font-bold text-slate-900 leading-tight">{loading ? '—' : favCount}</div>
               <div className="text-xs font-medium text-slate-500">Saved Properties</div>
             </div>
           </div>
@@ -271,7 +313,7 @@ export const UserOverviewView: React.FC<UserOverviewViewProps> = ({
               <Search className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-xl font-bold text-slate-900 leading-tight">5</div>
+              <div className="text-xl font-bold text-slate-900 leading-tight">0</div>
               <div className="text-xs font-medium text-slate-500">Active Searches</div>
             </div>
           </div>
@@ -291,7 +333,7 @@ export const UserOverviewView: React.FC<UserOverviewViewProps> = ({
               <FileText className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-xl font-bold text-slate-900 leading-tight">8</div>
+              <div className="text-xl font-bold text-slate-900 leading-tight">{loading ? '—' : inquiries.length}</div>
               <div className="text-xs font-medium text-slate-500">Open Inquiries</div>
             </div>
           </div>
@@ -311,7 +353,7 @@ export const UserOverviewView: React.FC<UserOverviewViewProps> = ({
               <CalendarDays className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-xl font-bold text-slate-900 leading-tight">3</div>
+              <div className="text-xl font-bold text-slate-900 leading-tight">{loading ? '—' : upcomingVisitsCount}</div>
               <div className="text-xs font-medium text-slate-500">Upcoming Visits</div>
             </div>
           </div>
@@ -342,11 +384,22 @@ export const UserOverviewView: React.FC<UserOverviewViewProps> = ({
               </button>
             </div>
 
+            {error && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {recentlyViewed.map((prop) => (
+              {recentlyViewed.length === 0 ? (
+                <div className="col-span-full bg-white rounded-2xl border border-slate-200/90 p-6 text-center text-xs text-slate-500">
+                  No recently viewed properties yet. Explore listings to build your viewing history.
+                </div>
+              ) : recentlyViewed.map((prop) => (
                 <div
                   key={prop.id}
-                  onClick={() => onNavigateRoute('/buy')}
+                  onClick={() => onNavigateRoute(`/property/${prop.slug}`)}
                   className="group bg-white rounded-2xl border border-slate-200/90 hover:border-slate-300 shadow-xs hover:shadow-md transition overflow-hidden cursor-pointer flex flex-col justify-between"
                 >
                   <div>
@@ -422,7 +475,7 @@ export const UserOverviewView: React.FC<UserOverviewViewProps> = ({
               {recommended.map((prop) => (
                 <div
                   key={prop.id}
-                  onClick={() => onNavigateRoute('/buy')}
+                  onClick={() => onNavigateRoute(`/property/${prop.slug}`)}
                   className="group bg-white rounded-2xl border border-slate-200/90 hover:border-slate-300 shadow-xs hover:shadow-md transition overflow-hidden cursor-pointer flex flex-col justify-between"
                 >
                   <div>
@@ -484,46 +537,69 @@ export const UserOverviewView: React.FC<UserOverviewViewProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wider">Upcoming Visit</h3>
-              <span className="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer">View all →</span>
-            </div>
-
-            <div className="relative aspect-[16/9] rounded-xl overflow-hidden bg-slate-100">
-              <img
-                src="https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=600&auto=format&fit=crop&q=80"
-                alt="Property visit"
-                className="w-full h-full object-cover"
-              />
-            </div>
-
-            <div className="flex gap-3 items-start pt-1">
-              <div className="w-12 py-1 bg-slate-100 rounded-lg text-center shrink-0">
-                <span className="text-[9px] font-bold uppercase text-slate-400 block">SAT</span>
-                <span className="text-sm font-extrabold text-slate-900 block">26</span>
-                <span className="text-[9px] font-semibold text-slate-400 block">SEP</span>
-              </div>
-
-              <div className="min-w-0 space-y-0.5">
-                <h4 className="text-xs font-bold text-slate-900 truncate">3 BHK Luxury Apartment</h4>
-                <p className="text-[10px] text-slate-500">Sector 57, Gurgaon</p>
-                <p className="text-[10px] text-slate-500">11:30 AM - 12:30 PM</p>
-                <p className="text-[10px] text-slate-700 font-medium">Agent: Rohit Mehta</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
-              <button 
-                onClick={() => onNavigateRoute('/buy')}
-                className="py-1.5 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800"
+              <button
+                onClick={() => onNavigateRoute('/dashboard/visits')}
+                className="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
               >
-                View Details
-              </button>
-              <button 
-                onClick={() => alert('Reschedule request submitted to agent Rohit Mehta.')}
-                className="py-1.5 bg-slate-100 text-slate-800 rounded-lg text-xs font-semibold hover:bg-slate-200"
-              >
-                Reschedule
+                View all →
               </button>
             </div>
+
+            {nextVisit ? (
+              <>
+                <div className="flex gap-3 items-start pt-1">
+                  <div className="w-12 py-1.5 bg-slate-100 rounded-lg text-center shrink-0">
+                    <span className="text-[9px] font-bold uppercase text-slate-400 block">
+                      {new Date(nextVisit.requested_date).toLocaleDateString('en-US', { weekday: 'short' })}
+                    </span>
+                    <span className="text-sm font-extrabold text-slate-900 block">
+                      {new Date(nextVisit.requested_date).getDate()}
+                    </span>
+                    <span className="text-[9px] font-semibold text-slate-400 block uppercase">
+                      {new Date(nextVisit.requested_date).toLocaleDateString('en-US', { month: 'short' })}
+                    </span>
+                  </div>
+
+                  <div className="min-w-0 space-y-0.5">
+                    <h4 className="text-xs font-bold text-slate-900 truncate">
+                      {nextVisit.property?.title || `Property #${nextVisit.property_id}`}
+                    </h4>
+                    <p className="text-[10px] text-slate-500">Status: {nextVisit.status}</p>
+                    <p className="text-[10px] text-slate-500">
+                      {new Date(nextVisit.confirmed_date || nextVisit.requested_date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                    <p className="text-[10px] text-slate-700 font-medium truncate">
+                      {nextVisit.user_notes || nextVisit.agent_notes || 'Scheduled site inspection'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    onClick={() => onNavigateRoute(`/property/${nextVisit.property_id}`)}
+                    className="py-1.5 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800"
+                  >
+                    View Details
+                  </button>
+                  <button
+                    onClick={() => onNavigateRoute('/dashboard/visits')}
+                    className="py-1.5 bg-slate-100 text-slate-800 rounded-lg text-xs font-semibold hover:bg-slate-200"
+                  >
+                    Manage Visit
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="py-4 text-center space-y-2">
+                <p className="text-xs text-slate-500">No upcoming site visits scheduled.</p>
+                <button
+                  onClick={() => onNavigateRoute('/buy')}
+                  className="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800"
+                >
+                  Explore Properties
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Post Your Property Promo Card */}
@@ -544,49 +620,51 @@ export const UserOverviewView: React.FC<UserOverviewViewProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wider">Recent Activity</h3>
-              <span className="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer">View all →</span>
+              <button
+                onClick={() => onNavigateRoute('/dashboard/inquiries')}
+                className="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
+              >
+                View all →
+              </button>
             </div>
 
             <div className="space-y-3 pt-1 text-xs">
-              <div className="flex items-start gap-2.5">
-                <div className="w-6 h-6 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5">
-                  <Eye className="w-3 h-3" />
-                </div>
-                <div>
-                  <p className="text-slate-800 font-semibold leading-tight">You viewed 3 BHK Apartment</p>
-                  <p className="text-[10px] text-slate-400">Sector 57, Gurgaon • 2 hours ago</p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2.5">
-                <div className="w-6 h-6 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 mt-0.5">
-                  <Heart className="w-3 h-3 fill-rose-600" />
-                </div>
-                <div>
-                  <p className="text-slate-800 font-semibold leading-tight">You saved Villa</p>
-                  <p className="text-[10px] text-slate-400">Golf Course Road, Gurgaon • 5 hours ago</p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2.5">
-                <div className="w-6 h-6 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 mt-0.5">
-                  <FileText className="w-3 h-3" />
-                </div>
-                <div>
-                  <p className="text-slate-800 font-semibold leading-tight">Inquiry submitted</p>
-                  <p className="text-[10px] text-slate-400">2 BHK Apartment, Noida • 1 day ago</p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2.5">
-                <div className="w-6 h-6 rounded-full bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 mt-0.5">
-                  <CalendarDays className="w-3 h-3" />
-                </div>
-                <div>
-                  <p className="text-slate-800 font-semibold leading-tight">Visit scheduled</p>
-                  <p className="text-[10px] text-slate-400">3 BHK Apartment, Sector 57 • 2 days ago</p>
-                </div>
-              </div>
+              {inquiries.length === 0 && visits.length === 0 ? (
+                <p className="text-xs text-slate-400 py-2">No recent inquiries or visits yet.</p>
+              ) : (
+                <>
+                  {inquiries.slice(0, 2).map((inq) => (
+                    <div key={`inq-${inq.id}`} className="flex items-start gap-2.5">
+                      <div className="w-6 h-6 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 mt-0.5">
+                        <FileText className="w-3 h-3" />
+                      </div>
+                      <div>
+                        <p className="text-slate-800 font-semibold leading-tight">
+                          Inquiry submitted {inq.property?.title ? `for ${inq.property.title}` : ''}
+                        </p>
+                        <p className="text-[10px] text-slate-400">
+                          Status: {inq.status} • {new Date(inq.created_at).toLocaleDateString()}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                  {visits.slice(0, 2).map((vis) => (
+                    <div key={`vis-${vis.id}`} className="flex items-start gap-2.5">
+                      <div className="w-6 h-6 rounded-full bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 mt-0.5">
+                        <CalendarDays className="w-3 h-3" />
+                      </div>
+                      <div>
+                        <p className="text-slate-800 font-semibold leading-tight">
+                          Visit {vis.status.toLowerCase()} {vis.property?.title ? `• ${vis.property.title}` : ''}
+                        </p>
+                        <p className="text-[10px] text-slate-400">
+                          {new Date(vis.requested_date).toLocaleDateString()}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </>
+              )}
             </div>
           </div>
 

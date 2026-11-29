@@ -23,11 +23,11 @@ export default defineConfig(() => {
       // and the backend on :8000.
       proxy: {
         '/api': {
-          target: 'http://localhost:8000',
+          target: process.env.VITE_API_BASE_URL || 'http://200.141.14.212:8000',
           changeOrigin: true,
         },
         '/admin': {
-          target: 'http://localhost:8000',
+          target: process.env.VITE_API_BASE_URL || 'http://200.141.14.212:8000',
           changeOrigin: true,
         },
       },

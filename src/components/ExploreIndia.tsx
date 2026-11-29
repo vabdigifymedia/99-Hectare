@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Heart, ChevronLeft, ChevronRight, ArrowRight, MapPin, Sparkles } from 'lucide-react';
 import { CITY_SPOTLIGHTS } from '../data/properties';
 import { CitySpotlight } from '../types';
+import { propertiesService, projectsService } from '../api';
 
 interface ExploreIndiaProps {
   onSelectCityFilter: (cityName: string) => void;
@@ -15,8 +16,33 @@ export const ExploreIndia: React.FC<ExploreIndiaProps> = ({
   const cityKeys = Object.keys(CITY_SPOTLIGHTS);
   const [selectedCityKey, setSelectedCityKey] = useState<string>('gurgaon');
   const [isCityLiked, setIsCityLiked] = useState(false);
+  const [cityPropCount, setCityPropCount] = useState<number | null>(null);
+  const [cityProjCount, setCityProjCount] = useState<number | null>(null);
 
   const currentCity = CITY_SPOTLIGHTS[selectedCityKey] || CITY_SPOTLIGHTS['gurgaon'];
+
+  useEffect(() => {
+    let active = true;
+    propertiesService
+      .list({ city: selectedCityKey, page: 1, page_size: 1 })
+      .then((res) => {
+        if (active && typeof res?.total === 'number') setCityPropCount(res.total);
+      })
+      .catch(() => {
+        if (active) setCityPropCount(null);
+      });
+    projectsService
+      .list({ page: 1, page_size: 1 })
+      .then((res) => {
+        if (active && typeof res?.total === 'number') setCityProjCount(res.total);
+      })
+      .catch(() => {
+        if (active) setCityProjCount(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedCityKey]);
 
   const handleNextCity = () => {
     const currentIndex = cityKeys.indexOf(selectedCityKey);
@@ -201,7 +227,7 @@ export const ExploreIndia: React.FC<ExploreIndiaProps> = ({
                 <div className="grid grid-cols-3 gap-3 py-3 border-y border-slate-100 mb-5 text-center sm:text-left">
                   <div>
                     <span className="block text-lg sm:text-xl font-bold text-slate-900">
-                      {currentCity.propertiesCount}
+                      {cityPropCount !== null ? cityPropCount : currentCity.propertiesCount}
                     </span>
                     <span className="block text-[11px] text-slate-500">Properties</span>
                   </div>
@@ -213,7 +239,7 @@ export const ExploreIndia: React.FC<ExploreIndiaProps> = ({
                   </div>
                   <div>
                     <span className="block text-lg sm:text-xl font-bold text-slate-900">
-                      {currentCity.newProjectsCount}
+                      {cityProjCount !== null ? cityProjCount : currentCity.newProjectsCount}
                     </span>
                     <span className="block text-[11px] text-slate-500">New Projects</span>
                   </div>

@@ -12,7 +12,7 @@ import {
   Building
 } from 'lucide-react';
 import { MarketplaceProperty, MarketplaceProject } from '../../types/marketplace';
-import { inquiriesService, visitsService } from '../../api';
+import { inquiriesService, visitsService, tokenStorage, ApiError } from '../../api';
 
 interface ContactAgentModalProps {
   item: MarketplaceProperty | MarketplaceProject | null;
@@ -40,12 +40,19 @@ export const ContactAgentModal: React.FC<ContactAgentModalProps> = ({
   const [needLoanHelp, setNeedLoanHelp] = useState(true);
   const [isInstantCallback, setIsInstantCallback] = useState(true);
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState('');
   const [inquiryId, setInquiryId] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    let id = `99H-${Math.floor(100000 + Math.random() * 900000)}`;
+    setError('');
+    if (!tokenStorage.getAccess()) {
+      setError('Please sign in first to send a contact request.');
+      return;
+    }
 
+    setIsSubmitting(true);
     const idNum = Number(item.id);
     try {
       const res = await inquiriesService.create({
@@ -57,23 +64,23 @@ export const ContactAgentModal: React.FC<ContactAgentModalProps> = ({
         message: `${message.trim()}${needLoanHelp ? ' [Needs Home Loan Assistance]' : ''}${isInstantCallback ? ' [Requested Instant Callback]' : ''}`,
         source: 'web',
       });
-      if (res && res.data && res.data.id) {
-        id = `99H-INQ-${res.data.id}`;
-      }
+      const id = res?.data?.id ? `99H-INQ-${res.data.id}` : '99H-INQ';
 
       if (visitDate && !isNaN(idNum) && !isProject) {
-        visitsService.create({
+        await visitsService.create({
           property_id: idNum,
           requested_date: new Date(visitDate).toISOString(),
           user_notes: `Requested by ${fullName.trim()} (${phone.trim()})`,
-        }).catch(() => {});
+        });
       }
-    } catch {
-      // Fallback
-    }
 
-    setInquiryId(id);
-    setIsSubmitted(true);
+      setInquiryId(id);
+      setIsSubmitted(true);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Unable to send contact request. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -249,14 +256,21 @@ export const ContactAgentModal: React.FC<ContactAgentModalProps> = ({
                 </label>
               </div>
 
+              {error && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                  {error}
+                </div>
+              )}
+
               {/* Submit CTA */}
               <div className="pt-2">
                 <button
                   type="submit"
-                  className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs sm:text-sm rounded-xl shadow-lg shadow-blue-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  disabled={isSubmitting}
+                  className="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-semibold text-xs sm:text-sm rounded-xl shadow-lg shadow-blue-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Send className="w-4 h-4" />
-                  <span>Send Contact Request</span>
+                  <span>{isSubmitting ? 'Sending...' : 'Send Contact Request'}</span>
                 </button>
               </div>
 

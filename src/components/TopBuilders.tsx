@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { TOP_BUILDERS } from '../data/properties';
+import { buildersService, BuilderResponse } from '../api';
 
 interface TopBuildersProps {
   onSelectBuilder: (builderName: string) => void;
@@ -8,19 +9,40 @@ interface TopBuildersProps {
 
 export const TopBuilders: React.FC<TopBuildersProps> = ({ onSelectBuilder }) => {
   const [startIndex, setStartIndex] = useState(0);
+  const [builders, setBuilders] = useState<BuilderResponse[]>([]);
+
+  useEffect(() => {
+    buildersService
+      .list({ page: 1, page_size: 16 })
+      .then((res) => {
+        if (res?.data && res.data.length > 0) {
+          setBuilders(res.data);
+        }
+      })
+      .catch(() => { });
+  }, []);
+
+  const totalCount = builders.length > 0 ? builders.length : TOP_BUILDERS.length;
 
   const handleNext = () => {
-    setStartIndex((prev) => (prev + 1) % TOP_BUILDERS.length);
+    setStartIndex((prev) => (prev + 1) % totalCount);
   };
 
   const handlePrev = () => {
-    setStartIndex((prev) => (prev - 1 + TOP_BUILDERS.length) % TOP_BUILDERS.length);
+    setStartIndex((prev) => (prev - 1 + totalCount) % totalCount);
+  };
+
+  const getBuilderTarget = (keyword: string): string => {
+    const found = builders.find((b) =>
+      b.company_name.toLowerCase().includes(keyword.toLowerCase())
+    );
+    return found ? String(found.id) : keyword;
   };
 
   return (
     <section className="py-8 bg-white border-y border-slate-200" data-purpose="builder-logos">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
+
         <div className="flex items-center justify-between mb-4">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
             Top Builders &amp; Developers
@@ -45,10 +67,10 @@ export const TopBuilders: React.FC<TopBuildersProps> = ({ onSelectBuilder }) => 
 
         {/* Minimal Logo Grid matching mock */}
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-4 items-center justify-center text-center opacity-80 hover:opacity-100 transition-opacity">
-          
+
           {/* DLF */}
           <button
-            onClick={() => onSelectBuilder('DLF')}
+            onClick={() => onSelectBuilder(getBuilderTarget('DLF'))}
             className="py-2.5 px-2 flex items-center justify-center font-bold tracking-tighter text-lg text-slate-800 hover:text-blue-600 hover:bg-slate-50 rounded-lg transition cursor-pointer group"
           >
             <span>DLF</span>
@@ -57,7 +79,7 @@ export const TopBuilders: React.FC<TopBuildersProps> = ({ onSelectBuilder }) => 
 
           {/* Godrej */}
           <button
-            onClick={() => onSelectBuilder('Godrej')}
+            onClick={() => onSelectBuilder(getBuilderTarget('Godrej'))}
             className="py-2.5 px-2 flex items-center justify-center font-serif italic font-bold text-base text-slate-700 hover:text-emerald-700 hover:bg-slate-50 rounded-lg transition cursor-pointer"
           >
             Godrej
@@ -65,7 +87,7 @@ export const TopBuilders: React.FC<TopBuildersProps> = ({ onSelectBuilder }) => 
 
           {/* LODHA */}
           <button
-            onClick={() => onSelectBuilder('Lodha')}
+            onClick={() => onSelectBuilder(getBuilderTarget('Lodha'))}
             className="py-2.5 px-2 flex items-center justify-center font-semibold tracking-widest text-xs uppercase text-slate-800 hover:text-amber-600 hover:bg-slate-50 rounded-lg transition cursor-pointer"
           >
             ≡ LODHA
@@ -73,7 +95,7 @@ export const TopBuilders: React.FC<TopBuildersProps> = ({ onSelectBuilder }) => 
 
           {/* TATA HOUSING */}
           <button
-            onClick={() => onSelectBuilder('Tata')}
+            onClick={() => onSelectBuilder(getBuilderTarget('Tata'))}
             className="py-2.5 px-2 flex flex-col items-center justify-center font-bold text-[11px] leading-none text-slate-800 uppercase hover:text-blue-700 hover:bg-slate-50 rounded-lg transition cursor-pointer"
           >
             <span>TATA</span>
@@ -82,7 +104,7 @@ export const TopBuilders: React.FC<TopBuildersProps> = ({ onSelectBuilder }) => 
 
           {/* SOBHA */}
           <button
-            onClick={() => onSelectBuilder('Sobha')}
+            onClick={() => onSelectBuilder(getBuilderTarget('Sobha'))}
             className="py-2.5 px-2 flex items-center justify-center font-serif font-bold text-sm tracking-widest text-slate-800 uppercase hover:text-slate-950 hover:bg-slate-50 rounded-lg transition cursor-pointer"
           >
             SOBHA
@@ -90,7 +112,7 @@ export const TopBuilders: React.FC<TopBuildersProps> = ({ onSelectBuilder }) => 
 
           {/* Prestige Group */}
           <button
-            onClick={() => onSelectBuilder('Prestige')}
+            onClick={() => onSelectBuilder(getBuilderTarget('Prestige'))}
             className="py-2.5 px-2 flex items-center justify-center font-serif text-xs text-slate-700 hover:text-amber-700 hover:bg-slate-50 rounded-lg transition cursor-pointer"
           >
             <span className="border-b border-amber-600 pb-0.5">Prestige Group</span>
@@ -98,7 +120,7 @@ export const TopBuilders: React.FC<TopBuildersProps> = ({ onSelectBuilder }) => 
 
           {/* BRIGADE */}
           <button
-            onClick={() => onSelectBuilder('Brigade')}
+            onClick={() => onSelectBuilder(getBuilderTarget('Brigade'))}
             className="py-2.5 px-2 flex items-center justify-center font-black tracking-wider text-xs uppercase text-slate-800 hover:text-blue-600 hover:bg-slate-50 rounded-lg transition cursor-pointer"
           >
             BRIGADE
@@ -106,7 +128,7 @@ export const TopBuilders: React.FC<TopBuildersProps> = ({ onSelectBuilder }) => 
 
           {/* Mahindra Lifespaces */}
           <button
-            onClick={() => onSelectBuilder('Mahindra')}
+            onClick={() => onSelectBuilder(getBuilderTarget('Mahindra'))}
             className="py-2.5 px-2 flex flex-col items-center justify-center text-[10px] font-bold text-slate-700 hover:bg-slate-50 rounded-lg transition cursor-pointer"
           >
             <span className="text-red-600">Mahindra</span>

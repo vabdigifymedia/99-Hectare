@@ -2,7 +2,26 @@ node_modules/
 build/
 dist/
 coverage/
+.vite/
 .DS_Store
 *.log
-.env*
+*.local
+
+# Environment files & secrets
+.env
+.env.*
+.env.local
+.env.development
+.env.development.local
+.env.production
+.env.production.local
+.env.test
 !.env.example
+
+# Keys & credentials
+*.pem
+*.key
+*.p12
+*serviceAccount*.json
+firebase-debug.log*
+.firebase/

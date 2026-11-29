@@ -11,7 +11,7 @@ import {
   ShieldCheck 
 } from 'lucide-react';
 import { DetailedProperty } from '../../types/marketplace';
-import { visitsService, inquiriesService } from '../../api';
+import { visitsService, inquiriesService, tokenStorage, ApiError } from '../../api';
 
 interface ScheduleVisitModalProps {
   property: DetailedProperty;
@@ -56,44 +56,50 @@ export const ScheduleVisitModal: React.FC<ScheduleVisitModalProps> = ({
   const [phone, setPhone] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isConfirmed, setIsConfirmed] = useState(false);
+  const [error, setError] = useState('');
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
     if (!name.trim() || !phone.trim()) {
-      alert('Please fill in your name and phone number to confirm the visit.');
+      setError('Please fill in your name and phone number to confirm the visit.');
       return;
     }
-    setIsSubmitting(true);
-
-    const propIdNum = Number(property.id);
-    if (!isNaN(propIdNum)) {
-      try {
-        await visitsService.create({
-          property_id: propIdNum,
-          requested_date: `${selectedDate}T10:00:00`,
-          user_notes: `Requested by ${name.trim()} (${phone.trim()}), slot: ${selectedTime}, type: ${visitType}`,
-        });
-      } catch {
-        // Fallback
-      }
-
-      try {
-        await inquiriesService.create({
-          property_id: propIdNum,
-          name: name.trim(),
-          phone: phone.trim(),
-          message: `Site visit scheduled for ${selectedDate} at ${selectedTime} (${visitType})`,
-          source: 'web',
-        });
-      } catch {
-        // Fallback
-      }
+    if (!tokenStorage.getAccess()) {
+      setError('Please sign in first to schedule a property visit.');
+      return;
     }
 
-    setIsSubmitting(false);
-    setIsConfirmed(true);
+    const propIdNum = Number(property.id);
+    if (isNaN(propIdNum)) {
+      setError('Invalid property identifier.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await visitsService.create({
+        property_id: propIdNum,
+        requested_date: `${selectedDate}T10:00:00`,
+        user_notes: `Requested by ${name.trim()} (${phone.trim()}), slot: ${selectedTime}, type: ${visitType}`,
+      });
+
+      await inquiriesService.create({
+        property_id: propIdNum,
+        name: name.trim(),
+        phone: phone.trim(),
+        message: `Site visit scheduled for ${selectedDate} at ${selectedTime} (${visitType})`,
+        source: 'web',
+      }).catch(() => {});
+
+      setIsConfirmed(true);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Unable to schedule property visit. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleReset = () => {
@@ -279,6 +285,12 @@ export const ScheduleVisitModal: React.FC<ScheduleVisitModalProps> = ({
                   />
                 </div>
               </div>
+
+              {error && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                  {error}
+                </div>
+              )}
 
               {/* Submit CTA */}
               <button

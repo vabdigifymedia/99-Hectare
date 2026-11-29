@@ -14,10 +14,8 @@ import {
   MapPin
 } from 'lucide-react';
 import { DetailedProperty, MarketplaceProperty } from '../../types/marketplace';
-import { getDetailedPropertyBySlug, getSimilarProperties } from '../../data/propertyDetailData';
-import { MARKETPLACE_PROPERTIES } from '../../data/marketplaceData';
-import { propertiesService } from '../../api';
-import { mapPropertyDetailToDetailed } from '../../utils/propertyAdapter';
+import { propertiesService, ApiError } from '../../api';
+import { mapPropertyDetailToDetailed, mapPropertyResponseToMarketplace } from '../../utils/propertyAdapter';
 
 // Sub-components
 import { PropertyHeroGallery } from './PropertyHeroGallery';
@@ -62,6 +60,8 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
 }) => {
   const [loading, setLoading] = useState(true);
   const [property, setProperty] = useState<DetailedProperty | null>(null);
+  const [similarProps, setSimilarProps] = useState<MarketplaceProperty[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isScheduleVisitOpen, setIsScheduleVisitOpen] = useState(false);
   const [compareIds, setCompareIds] = useState<Set<string>>(new Set());
   const [recentlyViewed, setRecentlyViewed] = useState<MarketplaceProperty[]>([]);
@@ -74,6 +74,7 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
   useEffect(() => {
     let isMounted = true;
     setLoading(true);
+    setLoadError(null);
     window.scrollTo({ top: 0, behavior: 'instant' });
 
     if (!slug) {
@@ -86,17 +87,40 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
       try {
         const res = await propertiesService.get(slug as string);
         if (isMounted && res && res.data) {
-          setProperty(mapPropertyDetailToDetailed(res.data));
+          const detailed = mapPropertyDetailToDetailed(res.data);
+          setProperty(detailed);
           setLoading(false);
+
+          // Load similar properties from backend
+          propertiesService
+            .list({
+              property_type: res.data.property_type,
+              page: 1,
+              page_size: 5,
+            })
+            .then((simRes) => {
+              if (isMounted && simRes?.data) {
+                const mapped = simRes.data
+                  .filter((p) => String(p.id) !== detailed.id)
+                  .slice(0, 4)
+                  .map(mapPropertyResponseToMarketplace);
+                setSimilarProps(mapped);
+              }
+            })
+            .catch(() => {});
           return;
         }
-      } catch {
-        // Fallback to local detailed dataset
+      } catch (err) {
+        if (isMounted) {
+          setLoadError(err instanceof ApiError && err.status !== 404 ? err.message : null);
+          setProperty(null);
+          setLoading(false);
+        }
+        return;
       }
 
       if (isMounted) {
-        const found = getDetailedPropertyBySlug(slug as string);
-        setProperty(found || null);
+        setProperty(null);
         setLoading(false);
       }
     }
@@ -108,9 +132,10 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
     };
   }, [slug]);
 
-  // Track and load Recently Viewed properties in localStorage
+  // Track and load Recently Viewed properties from backend
   useEffect(() => {
     if (!property) return;
+    let active = true;
 
     try {
       const storageKey = '99h_recent_slugs';
@@ -121,18 +146,24 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
       list = [property.slug, ...list.filter((s) => s !== property.slug)].slice(0, 8);
       localStorage.setItem(storageKey, JSON.stringify(list));
 
-      // Resolve full items for display
-      const resolvedList: MarketplaceProperty[] = [];
-      list.forEach((recentSlug) => {
-        if (recentSlug !== property.slug) {
-          const item = MARKETPLACE_PROPERTIES.find((p) => p.slug === recentSlug);
-          if (item) resolvedList.push(item);
-        }
-      });
-      setRecentlyViewed(resolvedList);
+      const otherSlugs = list.filter((s) => s !== property.slug).slice(0, 4);
+      if (otherSlugs.length > 0) {
+        Promise.all(otherSlugs.map((s) => propertiesService.get(s).catch(() => null))).then((results) => {
+          if (!active) return;
+          const resolved = results
+            .filter((r): r is NonNullable<typeof r> => Boolean(r && r.data))
+            .map((r) => mapPropertyResponseToMarketplace(r.data));
+          setRecentlyViewed(resolved);
+        });
+      } else {
+        setRecentlyViewed([]);
+      }
     } catch (e) {
       console.error(e);
     }
+    return () => {
+      active = false;
+    };
   }, [property]);
 
   // Handlers
@@ -179,12 +210,6 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
     }
   };
 
-  // Similar properties calculation
-  const similarProps = useMemo(() => {
-    if (!property) return [];
-    return getSimilarProperties(property, 4);
-  }, [property]);
-
   // Loading skeleton state
   if (loading) {
     return (
@@ -205,10 +230,10 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
 
           <div>
             <h1 className="text-2xl sm:text-3xl font-serif font-bold text-slate-900">
-              Property Not Found
+              {loadError ? 'Unable to Load Property' : 'Property Not Found'}
             </h1>
             <p className="text-sm text-slate-500 mt-2 max-w-md mx-auto">
-              The property you are looking for may have been sold, unlisted, or the link may be outdated.
+              {loadError || 'The property you are looking for may have been sold, unlisted, or the link may be outdated.'}
             </p>
           </div>
 

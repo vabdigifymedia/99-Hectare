@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
+import React, { useEffect, useState } from 'react';
+import { AuthUser } from '../../types';
+import { agentsService, authService, inquiriesService, visitsService, AgentResponse, UserResponse } from '../../api';
 import { AgentOverviewView } from './AgentOverviewView';
 import { AgentListingsView } from './AgentListingsView';
 import { AgentLeadsView } from './AgentLeadsView';
@@ -33,46 +34,89 @@ import {
 } from 'lucide-react';
 
 interface AgentPortalLayoutProps {
+  currentUser?: AuthUser | null;
   currentSection?: string;
   onNavigateRoute: (route: string, params?: Record<string, string>) => void;
+  onLogout?: () => void;
   onSwitchPortal?: (portal: 'USER' | 'AGENT' | 'ADMIN') => void;
 }
 
 export const AgentPortalLayout: React.FC<AgentPortalLayoutProps> = ({
+  currentUser,
   currentSection = 'overview',
   onNavigateRoute,
+  onLogout,
   onSwitchPortal,
 }) => {
-  const { state, logout } = usePlatformStore();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isPostWizardOpen, setIsPostWizardOpen] = useState(false);
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false);
 
-  const agent = state.currentAgent || state.agents[0];
-  const pendingLeadsCount = state.inquiries.filter((i) => !i.is_admin_approved).length;
+  const [agent, setAgent] = useState<AgentResponse | null>(null);
+  const [meUser, setMeUser] = useState<UserResponse | null>(null);
+  const [listingsCount, setListingsCount] = useState<number | null>(null);
+  const [leadsCount, setLeadsCount] = useState<number | null>(null);
+  const [visitsCount, setVisitsCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const loadAgentLayout = async () => {
+      const [meRes, agentRes, propsRes, leadsRes] = await Promise.allSettled([
+        authService.me(),
+        agentsService.getMe(),
+        agentsService.listMyProperties({ page: 1, page_size: 1 }),
+        inquiriesService.listReceived(),
+      ]);
+      if (!active) return;
+      if (meRes.status === 'fulfilled' && meRes.value.data) setMeUser(meRes.value.data);
+      let loadedAgent: AgentResponse | null = null;
+      if (agentRes.status === 'fulfilled' && agentRes.value.data) {
+        loadedAgent = agentRes.value.data;
+        setAgent(loadedAgent);
+      }
+      if (propsRes.status === 'fulfilled') setListingsCount(propsRes.value.total ?? propsRes.value.data?.length ?? 0);
+      if (leadsRes.status === 'fulfilled') setLeadsCount(Array.isArray(leadsRes.value.data) ? leadsRes.value.data.length : 0);
+      if (loadedAgent?.id) {
+        try {
+          const vRes = await visitsService.listByAgent(loadedAgent.id);
+          if (active) setVisitsCount(vRes.data?.total ?? vRes.data?.items?.length ?? 0);
+        } catch {
+          if (active) setVisitsCount(0);
+        }
+      }
+    };
+    loadAgentLayout();
+    return () => { active = false; };
+  }, []);
+
+  const agentDisplayName = agent?.user?.full_name || meUser?.full_name || currentUser?.full_name || agent?.agency_name || agent?.company_name || 'Agent';
 
   const NAV_ITEMS = [
     { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, path: '/agent/dashboard' },
     { id: 'profile', label: 'My Profile', icon: User, path: '/agent/profile' },
-    { id: 'verification', label: 'Verification', icon: ShieldCheck, path: '/agent/verification', hasDot: true },
-    { id: 'listings', label: 'My Listings', icon: Building2, path: '/agent/listings', badge: '12' },
+    { id: 'verification', label: 'Verification', icon: ShieldCheck, path: '/agent/verification', hasDot: agent?.verification_status !== 'VERIFIED' },
+    { id: 'listings', label: 'My Listings', icon: Building2, path: '/agent/listings', badge: listingsCount !== null ? String(listingsCount) : undefined },
     { id: 'add-property', label: 'Add Property', icon: PlusSquare, isAction: true, action: () => setIsPostWizardOpen(true) },
     { id: 'bulk-upload', label: 'Bulk Upload', icon: Upload, isAction: true, action: () => setIsBulkModalOpen(true) },
-    { id: 'leads', label: 'Leads / Inquiries', icon: Users, path: '/agent/leads', badge: '24' },
-    { id: 'visits', label: 'Site Visits', icon: CalendarDays, path: '/agent/visits', badge: '8' },
+    { id: 'leads', label: 'Leads / Inquiries', icon: Users, path: '/agent/leads', badge: leadsCount !== null ? String(leadsCount) : undefined },
+    { id: 'visits', label: 'Site Visits', icon: CalendarDays, path: '/agent/visits', badge: visitsCount !== null ? String(visitsCount) : undefined },
     { id: 'reviews', label: 'Reviews', icon: Star, path: '/agent/reviews' },
     { id: 'subscription', label: 'Subscription', icon: CreditCard, path: '/agent/subscription' },
     { id: 'payments', label: 'Payments', icon: Receipt, path: '/agent/payments' },
-    { id: 'notifications', label: 'Notifications', icon: Bell, path: '/agent/notifications', badge: '3' },
+    { id: 'notifications', label: 'Notifications', icon: Bell, path: '/agent/notifications' },
     { id: 'settings', label: 'Settings', icon: Settings, path: '/agent/settings' },
     { id: 'help', label: 'Help & Support', icon: HelpCircle, path: '/agent/help' },
   ];
 
-  const handleLogout = () => {
-    logout();
-    onNavigateRoute('/');
+  const handleLogout = async () => {
+    if (onLogout) {
+      onLogout();
+    } else {
+      await authService.logout();
+      onNavigateRoute('/');
+    }
   };
 
   return (
@@ -83,8 +127,8 @@ export const AgentPortalLayout: React.FC<AgentPortalLayoutProps> = ({
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <span className="font-semibold text-slate-200">Agent Portal Active:</span>
-            <span className="font-bold text-white">{agent?.company_name || 'Amit Sharma'}</span>
-            <span className="text-slate-400">({agent?.rera_number || 'RERA-IND-998822'})</span>
+            <span className="font-bold text-white">{agent?.agency_name || agent?.company_name || agentDisplayName}</span>
+            <span className="text-slate-400">({agent?.rera_registration_number || 'RERA Pending'})</span>
           </div>
 
           <div className="flex items-center gap-2">
@@ -122,19 +166,19 @@ export const AgentPortalLayout: React.FC<AgentPortalLayoutProps> = ({
           <div className="p-4 border-b border-slate-800/60 flex items-center gap-3">
             <div className="relative">
               <img
-                src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80"
-                alt="Amit Sharma"
+                src={agent?.profile_image || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80'}
+                alt={agentDisplayName}
                 className="w-11 h-11 rounded-full object-cover border-2 border-slate-700"
               />
               <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[#0A1526]" />
             </div>
             <div className="overflow-hidden flex-1">
-              <h4 className="text-sm font-bold text-white truncate">Amit Sharma</h4>
-              <p className="text-[11px] text-slate-400 truncate">Property Consultant</p>
+              <h4 className="text-sm font-bold text-white truncate">{agentDisplayName}</h4>
+              <p className="text-[11px] text-slate-400 truncate">{agent?.agency_name || agent?.company_name || 'Property Consultant'}</p>
               <div className="mt-1 flex items-center gap-1">
                 <span className="inline-flex items-center gap-1 text-[9px] font-semibold bg-emerald-950/80 text-emerald-400 border border-emerald-800/60 px-1.5 py-0.5 rounded-sm">
                   <ShieldCheck className="w-2.5 h-2.5" />
-                  <span>Verified Agent</span>
+                  <span>{agent?.verification_status === 'VERIFIED' ? 'Verified Agent' : (agent?.verification_status || 'Agent')}</span>
                 </span>
               </div>
             </div>
@@ -259,13 +303,13 @@ export const AgentPortalLayout: React.FC<AgentPortalLayoutProps> = ({
                   className="flex items-center gap-3 p-1 rounded-xl hover:bg-slate-100 transition text-left"
                 >
                   <img
-                    src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80"
-                    alt="Amit Sharma"
+                    src={agent?.profile_image || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'}
+                    alt={agentDisplayName}
                     className="w-8 h-8 rounded-full object-cover border border-slate-200"
                   />
                   <div className="hidden md:block">
-                    <p className="text-xs font-bold text-slate-800 leading-tight">Amit Sharma</p>
-                    <p className="text-[10px] text-slate-500">Agent</p>
+                    <p className="text-xs font-bold text-slate-800 leading-tight">{agentDisplayName}</p>
+                    <p className="text-[10px] text-slate-500">{currentUser?.role || meUser?.role || 'Agent'}</p>
                   </div>
                   <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden md:block" />
                 </button>

@@ -1,89 +1,88 @@
 import React, { useState } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { ConfirmModal } from '../common/ConfirmModal';
-import { 
-  Briefcase, 
-  ShieldCheck, 
-  ShieldAlert, 
-  Check, 
-  X, 
-  Ban, 
-  Search, 
-  Building2, 
-  Award, 
-  Phone, 
+import {
+  Briefcase,
+  ShieldCheck,
+  ShieldAlert,
+  Check,
+  X,
+  Ban,
+  Search,
+  Building2,
+  Award,
+  Phone,
   Mail,
-  ExternalLink
+  ExternalLink,
+  AlertCircle
 } from 'lucide-react';
 import { Agent, VerificationStatus } from '../../types/models';
-import { adminAgentsService, tokenStorage } from '../../api';
+import { adminAgentsService, tokenStorage, ApiError } from '../../api';
 
 export const AdminAgentsView: React.FC = () => {
-  const { state, store } = usePlatformStore();
   const [filter, setFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [agentToSuspend, setAgentToSuspend] = useState<Agent | null>(null);
   const [agentToReject, setAgentToReject] = useState<Agent | null>(null);
   const [apiAgents, setApiAgents] = useState<Agent[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchAdminAgents = React.useCallback(async () => {
-    if (tokenStorage.getAccess()) {
-      setIsLoading(true);
-      try {
-        const statusParam = filter === 'ALL' ? undefined : filter;
-        const res = await adminAgentsService.list({
-          verification_status: statusParam,
-          search: searchQuery.trim() || undefined,
-        });
-        if (res && Array.isArray(res.data)) {
-          const mapped: Agent[] = res.data.map((ag) => ({
-            id: ag.id,
-            user_id: ag.user_id,
-            agency_name: ag.agency_name || 'Agency',
-            company_name: ag.company_name || ag.agency_name || 'Real Estate Agency',
-            description: ag.description || '',
-            bio: ag.description || '',
-            license_number: ag.license_number || '',
-            experience_years: ag.experience_years || 0,
-            profile_image: ag.profile_image || 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=400&q=80',
-            avatar_url: ag.profile_image || undefined,
-            verification_status: (ag.verification_status as any) || 'PENDING',
-            verification_document: (ag as any).verification_document || undefined,
-            rera_registration_number: ag.rera_registration_number || '',
-            rera_number: ag.rera_registration_number || '',
-            phone: ag.phone || '',
-            email: ag.email || '',
-            website: ag.website || undefined,
-            is_featured: ag.is_featured,
-            is_active: ag.is_active,
-            active_listings_count: ag.active_listings_count || 0,
-            total_leads_count: ag.total_leads_count || 0,
-            rating: ag.rating || 4.8,
-            reviews_count: ag.reviews_count || 0,
-            office_address: 'Prime Commercial Hub',
-            created_at: ag.created_at,
-            updated_at: ag.updated_at,
-          }));
-          setApiAgents(mapped);
-        }
-      } catch (err) {
-        console.error('Failed to fetch admin agents:', err);
-      } finally {
-        setIsLoading(false);
+    if (!tokenStorage.getAccess()) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const res = await adminAgentsService.list({
+        search: searchQuery.trim() || undefined,
+        page_size: 100,
+      });
+      if (res && Array.isArray(res.data)) {
+        const mapped: Agent[] = res.data.map((ag) => ({
+          id: ag.id,
+          user_id: ag.user_id,
+          agency_name: ag.agency_name || 'Agency',
+          company_name: ag.company_name || ag.agency_name || 'Real Estate Agency',
+          description: ag.description || '',
+          bio: ag.description || '',
+          license_number: ag.license_number || '',
+          experience_years: ag.experience_years || 0,
+          profile_image: ag.profile_image || 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=400&q=80',
+          avatar_url: ag.profile_image || undefined,
+          verification_status: (ag.verification_status as VerificationStatus) || 'PENDING',
+          verification_document: ag.verification_document || undefined,
+          rera_registration_number: ag.rera_registration_number || '',
+          rera_number: ag.rera_registration_number || '',
+          phone: ag.phone || '',
+          email: ag.email || '',
+          website: ag.website || undefined,
+          is_featured: ag.is_featured,
+          is_active: ag.is_active,
+          active_listings_count: ag.active_listings_count || 0,
+          total_leads_count: ag.total_leads_count || 0,
+          rating: ag.rating ?? 0,
+          reviews_count: ag.reviews_count || 0,
+          review_count: ag.reviews_count || 0,
+          subscription_plan: 'Standard',
+          office_address: ag.email || 'Registered Agency',
+          created_at: ag.created_at,
+          updated_at: ag.updated_at,
+        }));
+        setApiAgents(mapped);
       }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to load agents list.');
+    } finally {
+      setIsLoading(false);
     }
-  }, [filter, searchQuery]);
+  }, [searchQuery]);
 
   React.useEffect(() => {
     fetchAdminAgents();
   }, [fetchAdminAgents]);
 
-  const sourceAgents = apiAgents.length > 0 ? apiAgents : state.agents;
-
-  const filteredAgents = sourceAgents.filter((ag) => {
+  const filteredAgents = apiAgents.filter((ag) => {
     const matchesSearch =
       ag.company_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       ag.rera_number.toLowerCase().includes(searchQuery.toLowerCase());
@@ -94,54 +93,59 @@ export const AdminAgentsView: React.FC = () => {
   });
 
   const handleVerify = async (ag: Agent) => {
-    if (tokenStorage.getAccess()) {
-      try {
-        await adminAgentsService.verify(ag.id, { verification_status: 'VERIFIED' });
-        fetchAdminAgents();
-      } catch (err) {
-        console.error('Failed to verify agent via admin API:', err);
-      }
+    setError(null);
+    try {
+      await adminAgentsService.verify(ag.id, { verification_status: 'VERIFIED' });
+      await fetchAdminAgents();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to verify agent.');
     }
-    store.updateAgentVerificationStatus(ag.id, 'VERIFIED');
   };
 
-  const handleSuspendConfirm = async (reason?: string) => {
-    if (agentToSuspend) {
-      if (tokenStorage.getAccess()) {
-        try {
-          await adminAgentsService.verify(agentToSuspend.id, { verification_status: 'SUSPENDED' });
-          fetchAdminAgents();
-        } catch (err) {
-          console.error('Failed to suspend agent via admin API:', err);
-        }
-      }
-      store.updateAgentVerificationStatus(agentToSuspend.id, 'SUSPENDED', reason);
+  const handleSuspendConfirm = async (_reason?: string) => {
+    if (!agentToSuspend) return;
+    setError(null);
+    try {
+      await adminAgentsService.verify(agentToSuspend.id, { verification_status: 'SUSPENDED' });
+      await fetchAdminAgents();
+      setAgentToSuspend(null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to suspend agent.');
       setAgentToSuspend(null);
     }
   };
 
-  const handleRejectConfirm = async (reason?: string) => {
-    if (agentToReject) {
-      if (tokenStorage.getAccess()) {
-        try {
-          await adminAgentsService.verify(agentToReject.id, { verification_status: 'REJECTED' });
-          fetchAdminAgents();
-        } catch (err) {
-          console.error('Failed to reject agent via admin API:', err);
-        }
-      }
-      store.updateAgentVerificationStatus(agentToReject.id, 'REJECTED', reason);
+  const handleRejectConfirm = async (_reason?: string) => {
+    if (!agentToReject) return;
+    setError(null);
+    try {
+      await adminAgentsService.verify(agentToReject.id, { verification_status: 'REJECTED' });
+      await fetchAdminAgents();
+      setAgentToReject(null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to reject agent.');
       setAgentToReject(null);
     }
   };
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+      {isLoading && (
+        <div className="p-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-500">
+          Loading broker directory...
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
             <Briefcase className="w-5 h-5 text-blue-600" />
-            <span>Broker & Agency Accreditation Directory ({state.agents.length})</span>
+            <span>Broker & Agency Accreditation Directory ({apiAgents.length})</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Audit government RERA broker certificates, verified licenses, and commercial agency portfolios.
@@ -151,19 +155,18 @@ export const AdminAgentsView: React.FC = () => {
         {/* Filter Tabs */}
         <div className="flex items-center gap-1.5 overflow-x-auto text-xs font-semibold">
           {[
-            { id: 'ALL', label: 'All Agencies', count: state.agents.length },
-            { id: 'PENDING', label: 'Pending Verification', count: state.agents.filter(a => a.verification_status === 'PENDING').length },
-            { id: 'VERIFIED', label: 'Verified', count: state.agents.filter(a => a.verification_status === 'VERIFIED').length },
-            { id: 'SUSPENDED', label: 'Suspended', count: state.agents.filter(a => a.verification_status === 'SUSPENDED').length },
+            { id: 'ALL', label: 'All Agencies', count: apiAgents.length },
+            { id: 'PENDING', label: 'Pending Verification', count: apiAgents.filter(a => a.verification_status === 'PENDING').length },
+            { id: 'VERIFIED', label: 'Verified', count: apiAgents.filter(a => a.verification_status === 'VERIFIED').length },
+            { id: 'SUSPENDED', label: 'Suspended', count: apiAgents.filter(a => a.verification_status === 'SUSPENDED').length },
           ].map((tab) => (
             <button
               key={tab.id}
               onClick={() => setFilter(tab.id)}
-              className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition flex items-center gap-1.5 ${
-                filter === tab.id
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
+              className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition flex items-center gap-1.5 ${filter === tab.id
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
             >
               <span>{tab.label}</span>
               <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${filter === tab.id ? 'bg-slate-700 text-white' : 'bg-slate-100 text-slate-600'}`}>
@@ -230,7 +233,7 @@ export const AdminAgentsView: React.FC = () => {
 
                     <td className="px-5 py-3.5 whitespace-nowrap">
                       <span className="font-semibold text-slate-800">{ag.experience_years} Years Active</span>
-                      <span className="text-[10px] text-slate-400 block">Rating: ⭐ {ag.rating.toFixed(1)} ({ag.review_count})</span>
+                      <span className="text-[10px] text-slate-400 block">Rating: ⭐ {(ag.rating ?? 0).toFixed(1)} ({ag.review_count || ag.reviews_count || 0})</span>
                     </td>
 
                     <td className="px-5 py-3.5 whitespace-nowrap">

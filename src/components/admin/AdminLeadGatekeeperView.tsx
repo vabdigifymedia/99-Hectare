@@ -1,116 +1,120 @@
 import React, { useState } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { ConfirmModal } from '../common/ConfirmModal';
-import { 
-  ShieldCheck, 
-  ShieldAlert, 
-  Lock, 
-  Unlock, 
-  Check, 
-  X, 
-  User, 
-  Phone, 
-  Mail, 
-  MessageSquare, 
-  Building2, 
+import {
+  ShieldCheck,
+  ShieldAlert,
+  Lock,
+  Unlock,
+  Check,
+  X,
+  User,
+  Phone,
+  Mail,
+  MessageSquare,
+  Building2,
   Calendar,
   Filter,
-  Eye
+  Eye,
+  AlertCircle
 } from 'lucide-react';
 import { Inquiry } from '../../types/models';
-import { adminInquiriesService, tokenStorage } from '../../api';
+import { adminInquiriesService, tokenStorage, ApiError } from '../../api';
 
 export const AdminLeadGatekeeperView: React.FC = () => {
-  const { state, store } = usePlatformStore();
   const [filter, setFilter] = useState<'PENDING' | 'APPROVED' | 'ALL'>('PENDING');
   const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(null);
   const [inquiryToReject, setInquiryToReject] = useState<Inquiry | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [apiInquiries, setApiInquiries] = useState<Inquiry[]>([]);
 
   const fetchAdminInquiries = React.useCallback(async () => {
-    if (tokenStorage.getAccess()) {
-      setIsLoading(true);
-      try {
-        const approvedParam = filter === 'APPROVED' ? true : filter === 'PENDING' ? false : undefined;
-        const res = await adminInquiriesService.list({ is_admin_approved: approvedParam });
-        if (res && Array.isArray(res.data)) {
-          const mapped: Inquiry[] = res.data.map((item) => ({
-            id: item.id,
-            user_id: item.user_id,
-            name: item.name || 'Buyer',
-            email: item.email || '',
-            phone: item.phone || '',
-            property_id: item.property_id || undefined,
-            property_title: item.property?.title,
-            project_id: item.project_id || undefined,
-            agent_id: item.agent_id || undefined,
-            agent_name: item.agent?.agency_name || item.agent?.company_name || undefined,
-            message: item.message || '',
-            status: (item.status as any) || 'NEW',
-            source: item.source || 'portal',
-            is_admin_approved: item.is_admin_approved,
-            admin_notes: item.admin_notes || undefined,
-            created_at: item.created_at,
-          }));
-          setApiInquiries(mapped);
-        }
-      } catch (err) {
-        console.error('Failed to fetch admin inquiries:', err);
-      } finally {
-        setIsLoading(false);
+    if (!tokenStorage.getAccess()) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const res = await adminInquiriesService.list({ page_size: 100 });
+      if (res && Array.isArray(res.data)) {
+        const mapped: Inquiry[] = res.data.map((item) => ({
+          id: item.id,
+          user_id: item.user_id,
+          name: item.name || 'Buyer',
+          email: item.email || '',
+          phone: item.phone || '',
+          property_id: item.property_id || undefined,
+          property_title: item.property?.title,
+          project_id: item.project_id || undefined,
+          agent_id: item.agent_id || undefined,
+          agent_name: item.agent?.agency_name || item.agent?.company_name || undefined,
+          message: item.message || '',
+          status: (item.status as any) || 'NEW',
+          source: item.source || 'portal',
+          is_admin_approved: item.is_admin_approved,
+          admin_notes: item.admin_notes || undefined,
+          created_at: item.created_at,
+        }));
+        setApiInquiries(mapped);
       }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to load inquiries queue.');
+    } finally {
+      setIsLoading(false);
     }
-  }, [filter]);
+  }, []);
 
   React.useEffect(() => {
     fetchAdminInquiries();
   }, [fetchAdminInquiries]);
 
-  const sourceInquiries = apiInquiries.length > 0 ? apiInquiries : state.inquiries;
-
-  const filteredInquiries = sourceInquiries.filter((inq) => {
+  const filteredInquiries = apiInquiries.filter((inq) => {
     if (filter === 'PENDING') return !inq.is_admin_approved;
     if (filter === 'APPROVED') return inq.is_admin_approved;
     return true;
   });
 
   const handleApprove = async (inquiry: Inquiry) => {
-    if (tokenStorage.getAccess()) {
-      try {
-        await adminInquiriesService.approve(inquiry.id, { admin_notes: 'Approved by Lead Gatekeeper Admin' });
-        fetchAdminInquiries();
-      } catch (err) {
-        console.error('Failed to approve inquiry via admin API:', err);
-      }
+    setError(null);
+    try {
+      await adminInquiriesService.approve(inquiry.id, { admin_notes: 'Approved by Lead Gatekeeper Admin' });
+      await fetchAdminInquiries();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to approve inquiry.');
     }
-    store.approveInquiry(inquiry.id);
   };
 
   const handleRejectConfirm = async (reason?: string) => {
-    if (inquiryToReject) {
-      if (tokenStorage.getAccess()) {
-        try {
-          await adminInquiriesService.reject(inquiryToReject.id, { admin_notes: reason || 'Rejected by Lead Gatekeeper' });
-          fetchAdminInquiries();
-        } catch (err) {
-          console.error('Failed to reject inquiry via admin API:', err);
-        }
-      }
-      store.rejectInquiry(inquiryToReject.id, reason);
+    if (!inquiryToReject) return;
+    setError(null);
+    try {
+      await adminInquiriesService.reject(inquiryToReject.id, { admin_notes: reason || 'Rejected by Lead Gatekeeper' });
+      await fetchAdminInquiries();
+      setInquiryToReject(null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to reject inquiry.');
       setInquiryToReject(null);
     }
   };
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+      {isLoading && (
+        <div className="p-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-500">
+          Loading gatekeeper inquiries...
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
             <Lock className="w-5 h-5 text-amber-600" />
-            <span>Lead Gatekeeper Moderation Queue ({state.inquiries.length})</span>
+            <span>Lead Gatekeeper Moderation Queue ({apiInquiries.length})</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Audit buyer leads. Once approved, contact coordinates are unmasked and transmitted to the broker CRM.
@@ -119,18 +123,17 @@ export const AdminLeadGatekeeperView: React.FC = () => {
 
         <div className="flex items-center gap-2">
           {[
-            { id: 'PENDING', label: 'Pending Review', count: state.inquiries.filter(i => !i.is_admin_approved).length },
-            { id: 'APPROVED', label: 'Approved Leads', count: state.inquiries.filter(i => i.is_admin_approved).length },
-            { id: 'ALL', label: 'All Inquiries', count: state.inquiries.length },
+            { id: 'PENDING', label: 'Pending Review', count: apiInquiries.filter(i => !i.is_admin_approved).length },
+            { id: 'APPROVED', label: 'Approved Leads', count: apiInquiries.filter(i => i.is_admin_approved).length },
+            { id: 'ALL', label: 'All Inquiries', count: apiInquiries.length },
           ].map((tab) => (
             <button
               key={tab.id}
               onClick={() => setFilter(tab.id as any)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 ${
-                filter === tab.id
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 ${filter === tab.id
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
             >
               <span>{tab.label}</span>
               <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${filter === tab.id ? 'bg-slate-700 text-white' : 'bg-slate-100 text-slate-600'}`}>
@@ -152,9 +155,8 @@ export const AdminLeadGatekeeperView: React.FC = () => {
           {filteredInquiries.map((inquiry) => (
             <div
               key={inquiry.id}
-              className={`bg-white rounded-2xl border p-5 shadow-xs transition flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-                !inquiry.is_admin_approved ? 'border-amber-200 bg-amber-50/10' : 'border-slate-200/80'
-              }`}
+              className={`bg-white rounded-2xl border p-5 shadow-xs transition flex flex-col md:flex-row md:items-center justify-between gap-4 ${!inquiry.is_admin_approved ? 'border-amber-200 bg-amber-50/10' : 'border-slate-200/80'
+                }`}
             >
               <div className="space-y-2 flex-1">
                 <div className="flex flex-wrap items-center gap-2">

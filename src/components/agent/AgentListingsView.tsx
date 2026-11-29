@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
+import React, { useEffect, useState } from 'react';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { ConfirmModal } from '../common/ConfirmModal';
@@ -17,10 +16,12 @@ import {
   MapPin, 
   Bed, 
   Maximize2,
-  CheckCircle2
+  CheckCircle2,
+  AlertCircle
 } from 'lucide-react';
 import { Property, PropertyStatus } from '../../types/models';
-import { propertiesService, tokenStorage } from '../../api';
+import { propertiesService, agentsService, ApiError } from '../../api';
+import { mapPropertyResponseToModel } from '../../utils/propertyAdapter';
 
 interface AgentListingsViewProps {
   onNavigateRoute: (route: string) => void;
@@ -31,15 +32,34 @@ export const AgentListingsView: React.FC<AgentListingsViewProps> = ({
   onNavigateRoute,
   onOpenNewPropertyWizard,
 }) => {
-  const { state, store } = usePlatformStore();
-  const currentAgentId = state.currentAgent?.id || 2;
-  const agentProperties = state.properties.filter((p) => p.agent_id === currentAgentId || p.id <= 6);
+  const [agentProperties, setAgentProperties] = useState<Property[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
   const [propertyToArchive, setPropertyToArchive] = useState<Property | null>(null);
   const [statusChangeProperty, setStatusChangeProperty] = useState<{ property: Property; status: PropertyStatus } | null>(null);
+
+  const fetchListings = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await agentsService.listMyProperties({ page: 1, page_size: 50 });
+      const items = Array.isArray(res.data) ? res.data : [];
+      setAgentProperties(items.map(mapPropertyResponseToModel));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to load your listings.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchListings();
+  }, []);
 
   const filteredProperties = agentProperties.filter((p) => {
     const matchesSearch =
@@ -48,44 +68,76 @@ export const AgentListingsView: React.FC<AgentListingsViewProps> = ({
 
     if (!matchesSearch) return false;
     if (activeTab === 'ALL') return true;
-    if (activeTab === 'ACTIVE') return p.status === 'ACTIVE' || p.status === 'PUBLISHED';
+    if (activeTab === 'ACTIVE') return p.status === 'ACTIVE' || p.status === 'PUBLISHED' || p.status === 'APPROVED';
     if (activeTab === 'PENDING') return p.status === 'PENDING_VERIFICATION' || p.status === 'PENDING_APPROVAL';
     if (activeTab === 'DRAFT') return p.status === 'DRAFT';
     if (activeTab === 'CLOSED') return p.status === 'SOLD' || p.status === 'RENTED';
     return true;
   });
 
-  const handleDuplicate = (prop: Property) => {
-    store.addProperty({
-      ...prop,
-      title: `${prop.title} (Copy)`,
-      status: 'DRAFT',
-    });
-    alert('Listing duplicated as Draft.');
+  const handleDuplicate = async (prop: Property) => {
+    setActionError(null);
+    try {
+      await agentsService.createProperty({
+        title: `${prop.title} (Copy)`,
+        description: prop.description,
+        property_type: prop.property_type,
+        listing_type: prop.listing_type.toUpperCase() === 'RENT' ? 'RENT' : 'SALE',
+        price: prop.price,
+        carpet_area: prop.carpet_area,
+        area_unit: prop.area_unit,
+        bedrooms: prop.bedrooms,
+        bathrooms: prop.bathrooms,
+        city_id: prop.city_id,
+        locality_id: prop.locality_id,
+        address: prop.address,
+      });
+      await fetchListings();
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'Failed to duplicate listing.');
+    }
   };
 
-  const handleConfirmArchive = () => {
-    if (propertyToArchive) {
-      if (tokenStorage.getAccessToken()) {
-        propertiesService.update(propertyToArchive.id, { status: 'ARCHIVED' }).catch(() => {});
-      }
-      store.updatePropertyStatus(propertyToArchive.id, 'ARCHIVED');
+  const handleConfirmArchive = async () => {
+    if (!propertyToArchive) return;
+    setActionError(null);
+    try {
+      await propertiesService.update(propertyToArchive.id, { status: 'ARCHIVED' });
+      setAgentProperties((prev) =>
+        prev.map((p) => (p.id === propertyToArchive.id ? { ...p, status: 'ARCHIVED' as PropertyStatus } : p))
+      );
+      setPropertyToArchive(null);
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'Failed to archive listing.');
       setPropertyToArchive(null);
     }
   };
 
-  const handleConfirmStatusChange = () => {
-    if (statusChangeProperty) {
-      if (tokenStorage.getAccessToken()) {
-        propertiesService.update(statusChangeProperty.property.id, { status: statusChangeProperty.status }).catch(() => {});
-      }
-      store.updatePropertyStatus(statusChangeProperty.property.id, statusChangeProperty.status);
+  const handleConfirmStatusChange = async () => {
+    if (!statusChangeProperty) return;
+    setActionError(null);
+    try {
+      await propertiesService.update(statusChangeProperty.property.id, { status: statusChangeProperty.status });
+      setAgentProperties((prev) =>
+        prev.map((p) =>
+          p.id === statusChangeProperty.property.id ? { ...p, status: statusChangeProperty.status } : p
+        )
+      );
+      setStatusChangeProperty(null);
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'Failed to update listing status.');
       setStatusChangeProperty(null);
     }
   };
 
   return (
     <div className="space-y-6">
+      {(error || actionError) && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error || actionError}</span>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
@@ -274,7 +326,7 @@ export const AgentListingsView: React.FC<AgentListingsViewProps> = ({
       <AgentBulkUploadModal
         isOpen={isBulkModalOpen}
         onClose={() => setIsBulkModalOpen(false)}
-        onSuccess={() => alert('Bulk inventory import complete! 3 properties successfully added.')}
+        onSuccess={() => fetchListings()}
       />
     </div>
   );

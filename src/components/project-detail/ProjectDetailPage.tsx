@@ -18,9 +18,17 @@ import {
   Car,
   Home
 } from 'lucide-react';
-import { MARKETPLACE_PROJECTS, MARKETPLACE_PROPERTIES } from '../../data/marketplaceData';
 import { MarketplaceProject } from '../../types/marketplace';
-import { projectsService, inquiriesService, ProjectDetailResponse, tokenStorage } from '../../api';
+import {
+  projectsService,
+  buildersService,
+  locationsService,
+  inquiriesService,
+  ProjectDetailResponse,
+  tokenStorage,
+  ApiError,
+} from '../../api';
+import { mapProjectResponseToMarketplace } from '../../utils/propertyAdapter';
 
 interface ProjectDetailPageProps {
   slug: string | null;
@@ -37,60 +45,73 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [selectedBhk, setSelectedBhk] = useState<string>('3 BHK');
   const [isEnquirySubmitted, setIsEnquirySubmitted] = useState(false);
+  const [enquiryError, setEnquiryError] = useState('');
+  const [isSubmittingEnquiry, setIsSubmittingEnquiry] = useState(false);
   const [enquiryForm, setEnquiryForm] = useState({ name: '', phone: '', email: '', preferredTime: 'Morning' });
+  const [project, setProject] = useState<MarketplaceProject | null>(null);
   const [apiProject, setApiProject] = useState<ProjectDetailResponse | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     window.scrollTo({ top: 0, behavior: 'instant' });
-    if (slug) {
-      projectsService
-        .get(slug)
-        .then((res) => {
-          if (res?.data) {
-            setApiProject(res.data);
-          }
-        })
-        .catch(() => {});
+    setLoading(true);
+    setProject(null);
+    setApiProject(null);
+
+    if (!slug) {
+      setLoading(false);
+      return;
     }
+
+    async function loadProject() {
+      try {
+        const res = await projectsService.get(slug as string);
+        if (!active || !res?.data) {
+          if (active) setLoading(false);
+          return;
+        }
+        const detail = res.data;
+        const [builderRes, citiesRes, locRes] = await Promise.all([
+          detail.builder_id ? buildersService.get(detail.builder_id).catch(() => null) : Promise.resolve(null),
+          locationsService.listCities().catch(() => null),
+          locationsService.listLocalities().catch(() => null),
+        ]);
+        if (!active) return;
+        const citiesMap = citiesRes?.data ? new Map(citiesRes.data.map((c) => [c.id, c])) : new Map();
+        const localitiesMap = locRes?.data ? new Map(locRes.data.map((l) => [l.id, l])) : new Map();
+        const buildersMap = builderRes?.data ? new Map([[builderRes.data.id, builderRes.data]]) : undefined;
+        const mapped = mapProjectResponseToMarketplace(detail, {
+          cities: citiesMap,
+          localities: localitiesMap,
+          builders: buildersMap,
+        });
+        setApiProject(detail);
+        setProject(mapped);
+        if (mapped.configurations.length > 0) {
+          setSelectedBhk(mapped.configurations[0]);
+        }
+      } catch {
+        if (active) setProject(null);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadProject();
+    return () => {
+      active = false;
+    };
   }, [slug]);
 
-  const fallbackProject: MarketplaceProject | undefined = MARKETPLACE_PROJECTS.find(
-    p => p.slug === slug || p.id === slug
-  ) || MARKETPLACE_PROJECTS[0];
-
-  const project: MarketplaceProject = apiProject ? {
-    id: String(apiProject.id),
-    name: apiProject.name,
-    slug: apiProject.slug || `project-${apiProject.id}`,
-    builder: apiProject.builder?.company_name || 'Top Developer',
-    location: `${apiProject.locality?.name || 'Sector 57'}, ${apiProject.city?.name || 'Gurgaon'}`,
-    locality: apiProject.locality?.name || 'Sector 57',
-    city: apiProject.city?.name || 'Gurgaon',
-    state: 'Haryana',
-    status: (apiProject.status === 'UNDER_CONSTRUCTION' ? 'Under Construction' : 'New Launch') as any,
-    coordinates: {
-      lat: apiProject.latitude || 28.4595,
-      lng: apiProject.longitude || 77.0266,
-    },
-    priceRange: apiProject.price_from && apiProject.price_to
-      ? `₹ ${(Number(apiProject.price_from) / 10000000).toFixed(2)} - ${(Number(apiProject.price_to) / 10000000).toFixed(2)} Cr`
-      : 'Price On Request',
-    minPrice: apiProject.price_from ? Number(apiProject.price_from) : (fallbackProject?.minPrice || 10000000),
-    maxPrice: apiProject.price_to ? Number(apiProject.price_to) : (fallbackProject?.maxPrice || 50000000),
-    configurations: ['2 BHK', '3 BHK', '4 BHK'],
-    totalUnits: apiProject.total_units ? String(apiProject.total_units) : (fallbackProject?.totalUnits || '450'),
-    totalTowers: apiProject.total_towers ? String(apiProject.total_towers) : (fallbackProject?.totalTowers || '6'),
-    possession: apiProject.possession_date || 'Dec 2027',
-    reraApproved: !!apiProject.rera_number,
-    reraId: apiProject.rera_number || 'HRERA-GGM-782-2024',
-    featured: true,
-    image: apiProject.media && apiProject.media.length > 0 ? apiProject.media[0].url : fallbackProject?.image || 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1200&q=80',
-    gallery: apiProject.media?.map(m => m.url) || fallbackProject?.gallery || [],
-    description: apiProject.description || fallbackProject?.description || '',
-    highlightPoints: fallbackProject?.highlightPoints || ['Prime Expressway Corridor', 'Olympic Swimming Pool', 'RERA compliant'],
-    amenities: apiProject.amenities?.map(a => a.name) || ['Clubhouse', 'Swimming Pool', 'Gymnasium', 'Landscaped Gardens'],
-    createdAt: apiProject.created_at || new Date().toISOString(),
-  } : fallbackProject;
+  if (loading) {
+    return (
+      <div className="min-h-[70vh] flex flex-col items-center justify-center p-6 bg-[#f8fafc]">
+        <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mb-3" />
+        <p className="text-xs text-slate-500 font-medium">Loading project details...</p>
+      </div>
+    );
+  }
 
   if (!project) {
     return (
@@ -127,21 +148,28 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
 
   const handleEnquirySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (tokenStorage.getAccess()) {
-      try {
-        await inquiriesService.create({
-          project_id: Number(project.id) || undefined,
-          name: enquiryForm.name,
-          email: enquiryForm.email,
-          phone: enquiryForm.phone,
-          message: `Interested in ${selectedBhk} configuration at ${project.name}. Preferred contact time: ${enquiryForm.preferredTime}`,
-          source: 'project_detail',
-        });
-      } catch (err) {
-        console.error('Failed to submit project inquiry via API:', err);
-      }
+    setEnquiryError('');
+    if (!tokenStorage.getAccess()) {
+      setEnquiryError('Please sign in to submit an inquiry for this project.');
+      return;
     }
-    setIsEnquirySubmitted(true);
+    setIsSubmittingEnquiry(true);
+    try {
+      await inquiriesService.create({
+        project_id: Number(project.id) || undefined,
+        builder_id: apiProject?.builder_id || undefined,
+        name: enquiryForm.name,
+        email: enquiryForm.email,
+        phone: enquiryForm.phone,
+        message: `Interested in ${selectedBhk} configuration at ${project.name}. Preferred contact time: ${enquiryForm.preferredTime}`,
+        source: 'project_detail',
+      });
+      setIsEnquirySubmitted(true);
+    } catch (err) {
+      setEnquiryError(err instanceof ApiError ? err.message : 'Failed to submit inquiry. Please try again.');
+    } finally {
+      setIsSubmittingEnquiry(false);
+    }
   };
 
   return (
@@ -463,11 +491,18 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                     />
                   </div>
 
+                  {enquiryError && (
+                    <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                      {enquiryError}
+                    </div>
+                  )}
+
                   <button
                     type="submit"
-                    className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md transition cursor-pointer"
+                    disabled={isSubmittingEnquiry}
+                    className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold text-xs shadow-md transition cursor-pointer"
                   >
-                    Confirm Site Visit &amp; Download Brochure
+                    {isSubmittingEnquiry ? 'Submitting Request...' : 'Confirm Site Visit & Download Brochure'}
                   </button>
                 </form>
               )}

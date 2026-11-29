@@ -7,8 +7,14 @@ import {
   ViewMode, 
   SortOption 
 } from '../../types/marketplace';
-import { propertiesService, projectsService } from '../../api';
-import type { PropertyListParams } from '../../api/types';
+import {
+  propertiesService,
+  projectsService,
+  locationsService,
+  buildersService,
+  ApiError,
+} from '../../api';
+import type { PropertyListParams, CityResponse, LocalityResponse, BuilderResponse } from '../../api/types';
 import { mapPropertyResponseToMarketplace, mapProjectResponseToMarketplace } from '../../utils/propertyAdapter';
 import { ListingHero } from './ListingHero';
 import { CategoryTabs } from './CategoryTabs';
@@ -77,6 +83,8 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
   const [backendItems, setBackendItems] = useState<(MarketplaceProperty | MarketplaceProject)[] | null>(null);
   const [backendTotal, setBackendTotal] = useState<number | null>(null);
   const [loadingBackend, setLoadingBackend] = useState<boolean>(false);
+  const [backendError, setBackendError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
   // Filter calculation
   const isProjectsRoute = route === 'projects';
@@ -85,6 +93,7 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
   useEffect(() => {
     let active = true;
     setLoadingBackend(true);
+    setBackendError(null);
 
     async function loadData() {
       try {
@@ -97,10 +106,33 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
           if (filterState.minPrice) pParams.min_price = filterState.minPrice;
           if (filterState.maxPrice) pParams.max_price = filterState.maxPrice;
 
-          const res = await projectsService.list(pParams);
+          const [res, citiesRes, locRes, buildersRes] = await Promise.all([
+            projectsService.list(pParams),
+            locationsService.listCities().catch(() => null),
+            locationsService.listLocalities().catch(() => null),
+            buildersService.list({ page_size: 50 }).catch(() => null),
+          ]);
+
+          const citiesMap = new Map<number, CityResponse>((citiesRes?.data || []).map((c) => [c.id, c]));
+          const localitiesMap = new Map<number, LocalityResponse>((locRes?.data || []).map((l) => [l.id, l]));
+          const buildersMap = new Map<number, BuilderResponse>((buildersRes?.data || []).map((b) => [b.id, b]));
+
           if (active && res) {
-            setBackendItems(res.data.map(mapProjectResponseToMarketplace));
-            setBackendTotal(res.total);
+            let mapped = res.data.map((p) =>
+              mapProjectResponseToMarketplace(p, { cities: citiesMap, localities: localitiesMap, builders: buildersMap })
+            );
+            if (filterState.location) {
+              const locQ = filterState.location.toLowerCase();
+              mapped = mapped.filter(
+                (p) => p.city.toLowerCase().includes(locQ) || p.location.toLowerCase().includes(locQ)
+              );
+            }
+            if (filterState.builder) {
+              const bQ = filterState.builder.toLowerCase();
+              mapped = mapped.filter((p) => p.builder.toLowerCase().includes(bQ));
+            }
+            setBackendItems(mapped);
+            setBackendTotal(filterState.location || filterState.builder ? mapped.length : res.total);
             setLoadingBackend(false);
             return;
           }
@@ -110,18 +142,38 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
             page_size: itemsPerPage,
           };
           if (filterState.query) params.search = filterState.query;
-          if (filterState.location) params.location = filterState.location;
+          if (filterState.location) params.city = filterState.location;
           if (route === 'buy') params.listing_type = 'SALE';
           else if (route === 'rent') params.listing_type = 'RENT';
+          else if (route === 'commercial') params.listing_type = 'COMMERCIAL';
+          else if (route === 'land') params.listing_type = 'PLOT';
 
           if (filterState.propertyTypes && filterState.propertyTypes.length > 0 && filterState.propertyTypes[0] !== 'All') {
-            params.property_type = filterState.propertyTypes[0].toLowerCase();
+            const firstType = filterState.propertyTypes[0].toLowerCase();
+            if (firstType.includes('apartment')) params.property_type = 'apartment';
+            else if (firstType.includes('villa')) params.property_type = 'villa';
+            else if (firstType.includes('plot') || firstType.includes('land')) params.property_type = 'plot';
+            else if (firstType.includes('office') || firstType.includes('commercial') || firstType.includes('shop')) params.property_type = 'commercial';
+            else params.property_type = firstType;
           }
           if (filterState.minPrice) params.min_price = filterState.minPrice;
           if (filterState.maxPrice) params.max_price = filterState.maxPrice;
           if (filterState.bhk && filterState.bhk.length > 0) {
             const bNum = Number(filterState.bhk[0].replace(/\D/g, ''));
             if (bNum) params.bedrooms = bNum;
+          }
+          if (filterState.bathrooms && filterState.bathrooms.length > 0) {
+            const bathNum = Number(filterState.bathrooms[0].replace(/\D/g, ''));
+            if (bathNum) params.bathrooms = bathNum;
+          }
+          if (filterState.furnishing && filterState.furnishing.length > 0) {
+            const f = filterState.furnishing[0].toLowerCase();
+            if (f.includes('semi')) params.furnishing_status = 'semi-furnished';
+            else if (f.includes('un')) params.furnishing_status = 'unfurnished';
+            else if (f.includes('furn')) params.furnishing_status = 'fully-furnished';
+          }
+          if (filterState.reraApprovedOnly) {
+            params.is_verified = true;
           }
           if (sortOption === 'price_asc' || sortOption === 'price_desc' || sortOption === 'area_asc' || sortOption === 'area_desc' || sortOption === 'newest') {
             params.sort_by = sortOption;
@@ -135,8 +187,10 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
             return;
           }
         }
-      } catch {
-        // Show empty state on error
+      } catch (err) {
+        if (active) {
+          setBackendError(err instanceof ApiError ? err.message : 'Unable to load listings from server.');
+        }
       }
 
       if (active) {
@@ -150,24 +204,22 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
     return () => {
       active = false;
     };
-  }, [route, filterState, sortOption, currentPage, isProjectsRoute]);
+  }, [route, filterState, sortOption, currentPage, isProjectsRoute, reloadTick]);
 
-  // Reset page when search query changes
+  // Reset page when route or search query changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [filterState.query]);
+  }, [route, filterState.query, filterState.location]);
 
   const totalItems = backendTotal !== null ? backendTotal : 0;
   const allMatchedItems = backendItems !== null ? backendItems : [];
 
-  // Pagination slice enriched with user location distance
+  // Backend already returns the requested page slice; enrich with user location distance
   const totalPages = Math.ceil(totalItems / itemsPerPage) || 1;
   const paginatedItems = useMemo(() => {
     if (allMatchedItems.length === 0) return [];
-    const start = (currentPage - 1) * itemsPerPage;
-    const sliced = allMatchedItems.slice(start, start + itemsPerPage);
-    return getNearbyProperties(userLocation, sliced, { minResultsThreshold: 1 }).items;
-  }, [backendItems, allMatchedItems, currentPage, itemsPerPage, userLocation]);
+    return getNearbyProperties(userLocation, allMatchedItems, { minResultsThreshold: 1 }).items;
+  }, [allMatchedItems, userLocation]);
 
   // Compute counts by property type for CategoryTabs
   const typeCounts = useMemo(() => {
@@ -280,6 +332,18 @@ export const MarketplaceListingPage: React.FC<MarketplaceListingPageProps> = ({
           <div className="flex-1 w-full min-w-0 space-y-5">
             
             {/* If Full Map View is toggled */}
+            {backendError && (
+              <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-center justify-between gap-3 text-xs text-rose-800">
+                <span>{backendError}</span>
+                <button
+                  type="button"
+                  onClick={() => setReloadTick((t) => t + 1)}
+                  className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-semibold hover:bg-rose-700 cursor-pointer shrink-0"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
             {viewMode === 'map' ? (
               <div className="space-y-4">
                 <div className="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">

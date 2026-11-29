@@ -1,6 +1,13 @@
-import React from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
+import React, { useState, useEffect } from 'react';
 import { MapPin } from 'lucide-react';
+import { locationsService } from '../../api';
+import type {
+  CountryResponse,
+  StateResponse,
+  CityResponse,
+  LocalityResponse,
+  SubLocalityResponse,
+} from '../../api/types';
 
 interface LocationCascadeSelectorProps {
   countryId?: number;
@@ -32,20 +39,39 @@ export const LocationCascadeSelector: React.FC<LocationCascadeSelectorProps> = (
   onChange,
   required = true,
 }) => {
-  const { state } = usePlatformStore();
+  const [countries, setCountries] = useState<CountryResponse[]>([]);
+  const [states, setStates] = useState<StateResponse[]>([]);
+  const [cities, setCities] = useState<CityResponse[]>([]);
+  const [localities, setLocalities] = useState<LocalityResponse[]>([]);
+  const [subLocalities, setSubLocalities] = useState<SubLocalityResponse[]>([]);
 
-  const countries = state.countries;
-  const filteredStates = state.states.filter((s) => s.country_id === countryId);
-  const filteredCities = state.cities.filter((c) => c.state_id === stateId);
-  const filteredLocalities = state.localities.filter((l) => l.city_id === cityId);
-  const filteredSubLocalities = state.subLocalities.filter((sl) => sl.locality_id === localityId);
+  useEffect(() => {
+    Promise.all([
+      locationsService.listCountries().catch(() => null),
+      locationsService.listStates().catch(() => null),
+      locationsService.listCities().catch(() => null),
+      locationsService.listLocalities().catch(() => null),
+      locationsService.listSubLocalities().catch(() => null),
+    ]).then(([cRes, sRes, ciRes, lRes, slRes]) => {
+      if (cRes?.data) setCountries(cRes.data);
+      if (sRes?.data) setStates(sRes.data);
+      if (ciRes?.data) setCities(ciRes.data);
+      if (lRes?.data) setLocalities(lRes.data);
+      if (slRes?.data) setSubLocalities(slRes.data);
+    });
+  }, []);
+
+  const filteredStates = states.filter((s) => s.country_id === countryId);
+  const filteredCities = cities.filter((c) => c.state_id === stateId);
+  const filteredLocalities = localities.filter((l) => l.city_id === cityId);
+  const filteredSubLocalities = subLocalities.filter((sl) => sl.locality_id === localityId);
 
   const handleCountryChange = (cId: number) => {
-    const nextStates = state.states.filter((s) => s.country_id === cId);
+    const nextStates = states.filter((s) => s.country_id === cId);
     const nextStateId = nextStates[0]?.id;
-    const nextCities = state.cities.filter((c) => c.state_id === nextStateId);
+    const nextCities = cities.filter((c) => c.state_id === nextStateId);
     const nextCityId = nextCities[0]?.id;
-    const nextLocalities = state.localities.filter((l) => l.city_id === nextCityId);
+    const nextLocalities = localities.filter((l) => l.city_id === nextCityId);
     const nextLocId = nextLocalities[0]?.id;
 
     onChange({
@@ -62,9 +88,9 @@ export const LocationCascadeSelector: React.FC<LocationCascadeSelectorProps> = (
   };
 
   const handleStateChange = (sId: number) => {
-    const nextCities = state.cities.filter((c) => c.state_id === sId);
+    const nextCities = cities.filter((c) => c.state_id === sId);
     const nextCityId = nextCities[0]?.id;
-    const nextLocalities = state.localities.filter((l) => l.city_id === nextCityId);
+    const nextLocalities = localities.filter((l) => l.city_id === nextCityId);
     const nextLocId = nextLocalities[0]?.id;
 
     onChange({
@@ -74,14 +100,14 @@ export const LocationCascadeSelector: React.FC<LocationCascadeSelectorProps> = (
       localityId: nextLocId,
       subLocalityId: undefined,
       countryName: countries.find((c) => c.id === countryId)?.name,
-      stateName: state.states.find((s) => s.id === sId)?.name,
+      stateName: states.find((s) => s.id === sId)?.name,
       cityName: nextCities[0]?.name,
       localityName: nextLocalities[0]?.name,
     });
   };
 
   const handleCityChange = (cId: number) => {
-    const nextLocalities = state.localities.filter((l) => l.city_id === cId);
+    const nextLocalities = localities.filter((l) => l.city_id === cId);
     const nextLocId = nextLocalities[0]?.id;
 
     onChange({
@@ -91,14 +117,14 @@ export const LocationCascadeSelector: React.FC<LocationCascadeSelectorProps> = (
       localityId: nextLocId,
       subLocalityId: undefined,
       countryName: countries.find((c) => c.id === countryId)?.name,
-      stateName: state.states.find((s) => s.id === stateId)?.name,
-      cityName: state.cities.find((c) => c.id === cId)?.name,
+      stateName: states.find((s) => s.id === stateId)?.name,
+      cityName: cities.find((c) => c.id === cId)?.name,
       localityName: nextLocalities[0]?.name,
     });
   };
 
   const handleLocalityChange = (locId: number) => {
-    const nextSubs = state.subLocalities.filter((sl) => sl.locality_id === locId);
+    const nextSubs = subLocalities.filter((sl) => sl.locality_id === locId);
     onChange({
       countryId,
       stateId,
@@ -106,9 +132,9 @@ export const LocationCascadeSelector: React.FC<LocationCascadeSelectorProps> = (
       localityId: locId,
       subLocalityId: nextSubs[0]?.id,
       countryName: countries.find((c) => c.id === countryId)?.name,
-      stateName: state.states.find((s) => s.id === stateId)?.name,
-      cityName: state.cities.find((c) => c.id === cityId)?.name,
-      localityName: state.localities.find((l) => l.id === locId)?.name,
+      stateName: states.find((s) => s.id === stateId)?.name,
+      cityName: cities.find((c) => c.id === cityId)?.name,
+      localityName: localities.find((l) => l.id === locId)?.name,
       subLocalityName: nextSubs[0]?.name,
     });
   };
@@ -121,10 +147,10 @@ export const LocationCascadeSelector: React.FC<LocationCascadeSelectorProps> = (
       localityId,
       subLocalityId: slId,
       countryName: countries.find((c) => c.id === countryId)?.name,
-      stateName: state.states.find((s) => s.id === stateId)?.name,
-      cityName: state.cities.find((c) => c.id === cityId)?.name,
-      localityName: state.localities.find((l) => l.id === localityId)?.name,
-      subLocalityName: state.subLocalities.find((sl) => sl.id === slId)?.name,
+      stateName: states.find((s) => s.id === stateId)?.name,
+      cityName: cities.find((c) => c.id === cityId)?.name,
+      localityName: localities.find((l) => l.id === localityId)?.name,
+      subLocalityName: subLocalities.find((sl) => sl.id === slId)?.name,
     });
   };
 

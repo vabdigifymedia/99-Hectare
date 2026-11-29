@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
+import React, { useEffect, useState } from 'react';
 import { 
   MapPin, 
   Globe, 
@@ -8,12 +7,28 @@ import {
   Check, 
   Layers, 
   Sparkles,
-  Search
+  Search,
+  AlertCircle
 } from 'lucide-react';
+import {
+  locationsService,
+  amenitiesService,
+  CityResponse,
+  StateResponse,
+  LocalityResponse,
+  AmenityResponse,
+  ApiError,
+} from '../../api';
 
 export const AdminLocationsView: React.FC = () => {
-  const { state, store } = usePlatformStore();
   const [activeTab, setActiveTab] = useState<'LOCALITIES' | 'AMENITIES'>('LOCALITIES');
+  const [states, setStates] = useState<StateResponse[]>([]);
+  const [cities, setCities] = useState<CityResponse[]>([]);
+  const [localities, setLocalities] = useState<LocalityResponse[]>([]);
+  const [amenities, setAmenities] = useState<AmenityResponse[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // New Locality Form
   const [newLocalityName, setNewLocalityName] = useState('');
@@ -24,38 +39,55 @@ export const AdminLocationsView: React.FC = () => {
   const [newAmenityName, setNewAmenityName] = useState('');
   const [newAmenityCategory, setNewAmenityCategory] = useState('LEISURE');
 
+  useEffect(() => {
+    let active = true;
+    const loadTaxonomies = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const [stRes, ciRes, locRes, amRes] = await Promise.all([
+          locationsService.listStates(),
+          locationsService.listCities(),
+          locationsService.listLocalities(),
+          amenitiesService.list(),
+        ]);
+        if (!active) return;
+        const loadedCities = Array.isArray(ciRes.data) ? ciRes.data : [];
+        setStates(Array.isArray(stRes.data) ? stRes.data : []);
+        setCities(loadedCities);
+        if (loadedCities[0]) setNewLocalityCityId(loadedCities[0].id);
+        setLocalities(Array.isArray(locRes.data) ? locRes.data : []);
+        setAmenities(Array.isArray(amRes.data) ? amRes.data : []);
+      } catch (err) {
+        if (active) setError(err instanceof ApiError ? err.message : 'Failed to load locations & amenities.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    loadTaxonomies();
+    return () => { active = false; };
+  }, []);
+
   const handleAddLocality = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newLocalityName.trim()) return;
-
-    store.addLocality({
-      city_id: newLocalityCityId,
-      name: newLocalityName.trim(),
-      slug: newLocalityName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-      pincode: newLocalityPincode.trim(),
-    });
-
-    setNewLocalityName('');
-    setNewLocalityPincode('');
-    alert('New locality added to geographical database.');
+    setNotice('Backend API currently exposes read-only location endpoints (GET /api/v1/locations/*). Creating new localities requires backend POST endpoint support.');
   };
 
   const handleAddAmenity = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newAmenityName.trim()) return;
-
-    store.addAmenity({
-      name: newAmenityName.trim(),
-      icon: 'sparkles',
-      category: newAmenityCategory,
-    });
-
-    setNewAmenityName('');
-    alert('New platform amenity feature catalogued.');
+    setNotice('Backend API currently exposes read-only amenity catalog (GET /api/v1/amenities). Creating new amenities requires backend POST endpoint support.');
   };
 
   return (
     <div className="space-y-6">
+      {(error || notice) && (
+        <div className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
+          error ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-amber-50 border-amber-200 text-amber-800'
+        }`}>
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error || notice}</span>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
@@ -63,7 +95,7 @@ export const AdminLocationsView: React.FC = () => {
             <span>Geographical Hierarchy & Amenity Taxonomies</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Configure cities, micro-markets, sectors, postal codes, and verified property amenities.
+            Browse cities, micro-markets, sectors, postal codes, and verified property amenities.
           </p>
         </div>
 
@@ -74,7 +106,7 @@ export const AdminLocationsView: React.FC = () => {
               activeTab === 'LOCALITIES' ? 'bg-slate-900 text-white shadow-xs' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
             }`}
           >
-            Localities & Sectors ({state.localities.length})
+            Localities & Sectors ({localities.length})
           </button>
           <button
             onClick={() => setActiveTab('AMENITIES')}
@@ -82,7 +114,7 @@ export const AdminLocationsView: React.FC = () => {
               activeTab === 'AMENITIES' ? 'bg-slate-900 text-white shadow-xs' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
             }`}
           >
-            Amenities Catalog ({state.amenities.length})
+            Amenities Catalog ({amenities.length})
           </button>
         </div>
       </div>
@@ -104,11 +136,14 @@ export const AdminLocationsView: React.FC = () => {
                   onChange={(e) => setNewLocalityCityId(Number(e.target.value))}
                   className="w-full border border-slate-300 rounded-lg p-2 bg-white text-slate-900"
                 >
-                  {state.cities.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}, {c.state_name}
-                    </option>
-                  ))}
+                  {cities.map((c) => {
+                    const st = states.find((s) => s.id === c.state_id);
+                    return (
+                      <option key={c.id} value={c.id}>
+                        {c.name}{st ? `, ${st.name}` : ''}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 
@@ -148,12 +183,15 @@ export const AdminLocationsView: React.FC = () => {
           <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
             <div className="p-4 border-b border-slate-100 flex items-center justify-between">
               <span className="text-xs font-bold text-slate-800">Verified Marketplace Sectors</span>
-              <span className="text-[11px] text-slate-400">{state.localities.length} Localities Configured</span>
+              <span className="text-[11px] text-slate-400">
+                {loading ? 'Loading...' : `${localities.length} Localities Configured`}
+              </span>
             </div>
 
             <div className="divide-y divide-slate-100 max-h-96 overflow-y-auto text-xs">
-              {state.localities.map((loc) => {
-                const city = state.cities.find((c) => c.id === loc.city_id);
+              {localities.map((loc) => {
+                const city = cities.find((c) => c.id === loc.city_id);
+                const st = city ? states.find((s) => s.id === city.state_id) : undefined;
                 return (
                   <div key={loc.id} className="p-3.5 flex items-center justify-between hover:bg-slate-50 transition">
                     <div className="flex items-center gap-2.5">
@@ -163,13 +201,13 @@ export const AdminLocationsView: React.FC = () => {
                       <div>
                         <span className="font-bold text-slate-900">{loc.name}</span>
                         <span className="text-[10px] text-slate-400 block">
-                          {city?.name}, {city?.state_name} · PIN: {loc.pincode || 'N/A'}
+                          {city?.name}{st ? `, ${st.name}` : ''} · PIN: {loc.pincode || 'N/A'}
                         </span>
                       </div>
                     </div>
 
                     <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600">
-                      /{loc.slug}
+                      ID #{loc.id}
                     </span>
                   </div>
                 );
@@ -228,7 +266,7 @@ export const AdminLocationsView: React.FC = () => {
           <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
             <h3 className="text-xs font-bold text-slate-800 mb-4">Standardized Property Feature Badges</h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {state.amenities.map((am) => (
+              {amenities.map((am) => (
                 <div
                   key={am.id}
                   className="p-3 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-white hover:border-slate-300 transition flex items-center gap-2 text-xs"
@@ -236,7 +274,7 @@ export const AdminLocationsView: React.FC = () => {
                   <Sparkles className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                   <div className="min-w-0">
                     <span className="font-semibold text-slate-800 block truncate">{am.name}</span>
-                    <span className="text-[9px] text-slate-400 block uppercase">{am.category}</span>
+                    <span className="text-[9px] text-slate-400 block uppercase">{am.category || 'GENERAL'}</span>
                   </div>
                 </div>
               ))}

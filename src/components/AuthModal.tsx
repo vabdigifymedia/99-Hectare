@@ -15,7 +15,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 }) => {
   if (!isOpen) return null;
 
-  const [authMode, setAuthMode] = useState<'otp' | 'email'>('otp');
+  const [authMode, setAuthMode] = useState<'otp' | 'email' | 'register'>('otp');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [otpStep, setOtpStep] = useState(false);
   const [otpValue, setOtpValue] = useState('');
@@ -79,20 +79,32 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email) return;
+    if (!email || !password) {
+      setError('Please enter both email and password.');
+      return;
+    }
     setError('');
     setIsLoading(true);
     try {
-      const res = await authService.login({ email, password: password || 'password123' });
+      const res =
+        authMode === 'register'
+          ? await authService.register({
+              full_name: name.trim() || email.split('@')[0],
+              email: email.trim(),
+              password,
+              phone: phoneNumber.trim() || undefined,
+              role: 'buyer',
+            })
+          : await authService.login({ email: email.trim(), password });
       const user = res.data?.user;
       onLoginSuccess({
         name: user?.full_name || name || email.split('@')[0],
         email: user?.email || email,
-        phone: user?.phone,
+        phone: user?.phone || undefined,
       });
       onClose();
     } catch (err: any) {
-      setError(err instanceof ApiError ? err.message : 'Email authentication failed.');
+      setError(err instanceof ApiError ? err.message : 'Authentication failed.');
     } finally {
       setIsLoading(false);
     }
@@ -128,10 +140,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </p>
           </div>
 
-          {/* Toggle between Phone OTP and Email */}
+          {/* Toggle between Phone OTP, Email Login, and Register */}
           <div className="flex rounded-lg bg-slate-100 p-1 mb-5 text-xs font-semibold">
             <button
-              onClick={() => { setAuthMode('otp'); setOtpStep(false); }}
+              type="button"
+              onClick={() => { setAuthMode('otp'); setOtpStep(false); setError(''); }}
               className={`flex-1 py-1.5 rounded-md transition ${
                 authMode === 'otp' ? 'bg-white shadow-xs text-blue-600' : 'text-slate-600'
               }`}
@@ -139,12 +152,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               Mobile OTP
             </button>
             <button
-              onClick={() => setAuthMode('email')}
+              type="button"
+              onClick={() => { setAuthMode('email'); setError(''); }}
               className={`flex-1 py-1.5 rounded-md transition ${
                 authMode === 'email' ? 'bg-white shadow-xs text-blue-600' : 'text-slate-600'
               }`}
             >
               Email Login
+            </button>
+            <button
+              type="button"
+              onClick={() => { setAuthMode('register'); setError(''); }}
+              className={`flex-1 py-1.5 rounded-md transition ${
+                authMode === 'register' ? 'bg-white shadow-xs text-blue-600' : 'text-slate-600'
+              }`}
+            >
+              Register
             </button>
           </div>
 
@@ -228,16 +251,32 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             )
           ) : (
             <form onSubmit={handleEmailSubmit} className="space-y-3.5 text-xs">
-              <div>
-                <label className="block text-slate-600 font-medium mb-1">Full Name</label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Vikram Malhotra"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-blue-600"
-                />
-              </div>
+              {authMode === 'register' && (
+                <>
+                  <div>
+                    <label className="block text-slate-600 font-medium mb-1">Full Name</label>
+                    <input
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="e.g. Vikram Malhotra"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-blue-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-600 font-medium mb-1">Phone Number (Optional)</label>
+                    <input
+                      type="tel"
+                      maxLength={10}
+                      value={phoneNumber}
+                      onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ''))}
+                      placeholder="9876543210"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-blue-600"
+                    />
+                  </div>
+                </>
+              )}
               <div>
                 <label className="block text-slate-600 font-medium mb-1">Email Address</label>
                 <input
@@ -254,9 +293,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <input
                   type="password"
                   required
+                  minLength={authMode === 'register' ? 6 : 1}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
+                  placeholder={authMode === 'register' ? 'Minimum 6 characters' : 'Enter your password'}
                   className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-blue-600"
                 />
               </div>
@@ -265,7 +305,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 disabled={isLoading}
                 className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold rounded-lg transition shadow cursor-pointer text-xs flex items-center justify-center gap-2"
               >
-                {isLoading ? <span className="inline-block w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : 'Sign In with Email'}
+                {isLoading ? (
+                  <span className="inline-block w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                ) : authMode === 'register' ? (
+                  'Create Account'
+                ) : (
+                  'Sign In with Email'
+                )}
               </button>
             </form>
           )}

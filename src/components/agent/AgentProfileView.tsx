@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { 
   Building2, 
@@ -14,39 +13,44 @@ import {
   FileCheck,
   AlertCircle
 } from 'lucide-react';
-import { agentsService, tokenStorage, ApiError } from '../../api';
+import { agentsService, tokenStorage, ApiError, AgentResponse } from '../../api';
 
 export const AgentProfileView: React.FC = () => {
-  const { state, store } = usePlatformStore();
-  const agent = state.currentAgent || state.agents[0];
+  const [agent, setAgent] = useState<AgentResponse | null>(null);
+  const [hasProfile, setHasProfile] = useState(true);
 
-  const [companyName, setCompanyName] = useState(agent?.company_name || 'Horizon Luxury Realty');
-  const [reraNumber, setReraNumber] = useState(agent?.rera_number || 'HRERA-PKL-GGM-1249-2019');
-  const [licenseNumber, setLicenseNumber] = useState(agent?.license_number || 'DLF-GGM-EST-991');
-  const [experienceYears, setExperienceYears] = useState(agent?.experience_years || 14);
-  const [officeAddress, setOfficeAddress] = useState(agent?.office_address || 'Level 12, Two Horizon Center, Golf Course Road, Gurugram');
-  const [bio, setBio] = useState(agent?.bio || 'Premier real-estate advisory specializing in ultra-luxury high-rises.');
+  const [companyName, setCompanyName] = useState('');
+  const [reraNumber, setReraNumber] = useState('');
+  const [licenseNumber, setLicenseNumber] = useState('');
+  const [experienceYears, setExperienceYears] = useState(0);
+  const [officeAddress, setOfficeAddress] = useState('');
+  const [bio, setBio] = useState('');
   const [isSaved, setIsSaved] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (tokenStorage.getAccess()) {
-      agentsService
-        .getMe()
-        .then((res) => {
-          if (res?.data) {
-            setCompanyName(res.data.agency_name || res.data.company_name || '');
-            setLicenseNumber(res.data.license_number || '');
-            setReraNumber(res.data.rera_registration_number || '');
-            setBio(res.data.description || '');
-            if (res.data.experience_years) setExperienceYears(res.data.experience_years);
-          }
-        })
-        .catch((err) => {
-          console.error('Failed to load agent profile from backend:', err);
-        });
-    }
+    if (!tokenStorage.getAccess()) return;
+    agentsService
+      .getMe()
+      .then((res) => {
+        if (res?.data) {
+          setAgent(res.data);
+          setHasProfile(true);
+          setCompanyName(res.data.agency_name || res.data.company_name || '');
+          setLicenseNumber(res.data.license_number || '');
+          setReraNumber(res.data.rera_registration_number || '');
+          setBio(res.data.description || '');
+          setExperienceYears(res.data.experience_years || 0);
+        }
+      })
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 404) {
+          setHasProfile(false);
+        } else {
+          setError(err instanceof ApiError ? err.message : 'Failed to load agent profile.');
+        }
+      });
   }, []);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -54,34 +58,28 @@ export const AgentProfileView: React.FC = () => {
     setIsLoading(true);
     setError('');
 
-    if (tokenStorage.getAccess()) {
-      try {
-        await agentsService.updateMe({
-          agency_name: companyName,
-          license_number: licenseNumber,
-          rera_registration_number: reraNumber,
-          description: bio,
-          experience_years: Number(experienceYears) || undefined,
-        });
-      } catch (err: any) {
-        setError(err instanceof ApiError ? err.message : 'Failed to update agent profile');
-        setIsLoading(false);
-        return;
+    try {
+      const payload = {
+        agency_name: companyName || undefined,
+        license_number: licenseNumber || undefined,
+        rera_registration_number: reraNumber || undefined,
+        description: bio || undefined,
+        experience_years: Number(experienceYears) || 0,
+      };
+      const res = hasProfile
+        ? await agentsService.updateMe(payload)
+        : await agentsService.createProfile(payload);
+      if (res?.data) {
+        setAgent(res.data);
+        setHasProfile(true);
       }
+      setIsSaved(true);
+      setTimeout(() => setIsSaved(false), 3000);
+    } catch (err: any) {
+      setError(err instanceof ApiError ? err.message : 'Failed to update agent profile');
+    } finally {
+      setIsLoading(false);
     }
-
-    store.updateCurrentAgent({
-      company_name: companyName,
-      rera_number: reraNumber,
-      license_number: licenseNumber,
-      experience_years: experienceYears,
-      office_address: officeAddress,
-      bio,
-    });
-
-    setIsLoading(false);
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 3000);
   };
 
   return (
@@ -102,26 +100,34 @@ export const AgentProfileView: React.FC = () => {
           <div className="flex items-center gap-4">
             <div className="w-16 h-16 rounded-xl bg-white p-1 shadow-md shrink-0">
               <img
-                src={agent?.logo_url || 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=200&q=80'}
-                alt={agent?.company_name}
+                src={agent?.profile_image || 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=200&q=80'}
+                alt={companyName || 'Agency'}
                 className="w-full h-full object-contain rounded-lg"
               />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-lg font-bold">{companyName}</h3>
+                <h3 className="text-lg font-bold">{companyName || 'Complete Agent Profile'}</h3>
                 <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-500/30">
                   <ShieldCheck className="w-3 h-3" />
-                  <span>RERA Verified Agency</span>
+                  <span>{agent?.verification_status || 'PENDING'}</span>
                 </span>
               </div>
-              <p className="text-xs text-slate-300 mt-0.5">RERA Registration: {reraNumber}</p>
+              <p className="text-xs text-slate-300 mt-0.5">
+                RERA Registration: {reraNumber || 'Not submitted'}
+              </p>
             </div>
           </div>
         </div>
 
         {/* Form Body */}
         <form onSubmit={handleSave} className="p-6 sm:p-8 space-y-6">
+          {error && (
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
           {isSaved && (
             <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   Building2, 
   MapPin, 
@@ -12,8 +12,9 @@ import {
   ChevronRight, 
   Home
 } from 'lucide-react';
-import { MARKETPLACE_PROPERTIES } from '../../data/marketplaceData';
+import { MarketplaceProperty } from '../../types/marketplace';
 import { agentsService, AgentResponse } from '../../api';
+import { mapPropertyResponseToMarketplace } from '../../utils/propertyAdapter';
 
 interface AgentDetailPageProps {
   slug: string | null;
@@ -26,30 +27,74 @@ export const AgentDetailPage: React.FC<AgentDetailPageProps> = ({
   onNavigateRoute,
   onNavigateHome
 }) => {
-  const [apiAgent, setApiAgent] = React.useState<AgentResponse | null>(null);
+  const [apiAgent, setApiAgent] = useState<AgentResponse | null>(null);
+  const [agentProperties, setAgentProperties] = useState<MarketplaceProperty[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     window.scrollTo({ top: 0, behavior: 'instant' });
-    const agentId = Number(slug);
-    if (!isNaN(agentId) && agentId > 0) {
-      agentsService
-        .get(agentId)
-        .then((res) => {
-          if (res?.data) {
-            setApiAgent(res.data);
+    setLoading(true);
+
+    async function loadAgent() {
+      try {
+        let matched: AgentResponse | null = null;
+        const agentId = Number(slug);
+        if (!isNaN(agentId) && agentId > 0) {
+          const res = await agentsService.get(agentId);
+          matched = res?.data || null;
+        } else {
+          const listRes = await agentsService.list({ page_size: 50 });
+          const cleanSlug = (slug || '').toLowerCase();
+          const agents = listRes?.data || [];
+          matched =
+            agents.find(
+              (a) =>
+                (a.agency_name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-') === cleanSlug ||
+                (a.agency_name || '').toLowerCase().includes(cleanSlug.split('-')[0])
+            ) || agents[0] || null;
+        }
+
+        if (!active) return;
+        setApiAgent(matched);
+
+        if (matched) {
+          const propsRes = await agentsService.listProperties(matched.id, { page: 1, page_size: 12 }).catch(() => null);
+          if (active && propsRes?.data) {
+            setAgentProperties(propsRes.data.map(mapPropertyResponseToMarketplace));
           }
-        })
-        .catch(() => {});
+        }
+      } catch {
+        if (active) setApiAgent(null);
+      } finally {
+        if (active) setLoading(false);
+      }
     }
+
+    loadAgent();
+    return () => {
+      active = false;
+    };
   }, [slug]);
 
-  const agentName = apiAgent?.agency_name || 'Rohit Malhotra';
-  const agency = apiAgent?.agency_name || 'Horizon Luxury Advisory Partners';
-  const reraId = apiAgent?.rera_registration_number || 'HRERA-PKL-GGM-AGN-0892';
+  if (loading) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center p-6 bg-[#f8fafc]">
+        <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mb-3" />
+        <p className="text-xs text-slate-500 font-medium">Loading advisor profile...</p>
+      </div>
+    );
+  }
+
+  const agentName = apiAgent?.user?.full_name || apiAgent?.agency_name || 'Verified Advisor';
+  const agency = apiAgent?.agency_name || '99 HECTARES Partner Advisory';
+  const reraId = apiAgent?.rera_registration_number || 'RERA Verified';
   const phone = apiAgent?.phone || '+91 98111 22334';
   const whatsapp = apiAgent?.phone || '+91 98111 22334';
-
-  const agentProperties = MARKETPLACE_PROPERTIES.slice(0, 3);
+  const activeCount = apiAgent?.active_listings_count ?? agentProperties.length;
+  const experience = apiAgent?.experience_years ?? 5;
+  const rating = apiAgent?.rating ?? 4.8;
+  const reviewsCount = apiAgent?.reviews_count ?? 0;
 
   return (
     <div className="bg-[#f8fafc] min-h-screen pb-16">
@@ -77,7 +122,7 @@ export const AgentDetailPage: React.FC<AgentDetailPageProps> = ({
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 pb-8 border-b border-slate-100">
             <div className="flex items-center gap-5">
               <img
-                src="https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=300&q=80"
+                src={apiAgent?.profile_image || 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=300&q=80'}
                 alt={agentName}
                 className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover shadow-md"
               />
@@ -126,17 +171,17 @@ export const AgentDetailPage: React.FC<AgentDetailPageProps> = ({
               <span className="text-xs text-slate-400 font-medium block">Rating &amp; Reviews</span>
               <div className="flex items-center justify-center sm:justify-start gap-1 mt-0.5">
                 <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
-                <span className="text-xl font-bold text-slate-900 font-mono">4.9</span>
-                <span className="text-xs text-slate-400">(42 reviews)</span>
+                <span className="text-xl font-bold text-slate-900 font-mono">{rating.toFixed(1)}</span>
+                <span className="text-xs text-slate-400">({reviewsCount} reviews)</span>
               </div>
             </div>
             <div>
               <span className="text-xs text-slate-400 font-medium block">Active Listings</span>
-              <span className="text-xl font-bold text-slate-900 font-mono mt-0.5 block">14 Properties</span>
+              <span className="text-xl font-bold text-slate-900 font-mono mt-0.5 block">{activeCount} Properties</span>
             </div>
             <div>
               <span className="text-xs text-slate-400 font-medium block">Advisory Experience</span>
-              <span className="text-xl font-bold text-slate-900 font-mono mt-0.5 block">12+ Years</span>
+              <span className="text-xl font-bold text-slate-900 font-mono mt-0.5 block">{experience}+ Years</span>
             </div>
             <div>
               <span className="text-xs text-slate-400 font-medium block">Average Response Time</span>

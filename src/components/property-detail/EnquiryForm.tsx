@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Send, CheckCircle2, ShieldCheck, User, Phone, Mail, MessageSquare, Calendar } from 'lucide-react';
 import { DetailedProperty } from '../../types/marketplace';
-import { inquiriesService, visitsService } from '../../api';
+import { inquiriesService, visitsService, tokenStorage, ApiError } from '../../api';
 
 interface EnquiryFormProps {
   property: DetailedProperty;
@@ -19,17 +19,21 @@ export const EnquiryForm: React.FC<EnquiryFormProps> = ({ property, onScheduleVi
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [leadCode, setLeadCode] = useState('');
+  const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
     if (!name.trim() || !mobile.trim()) {
-      alert('Please enter your name and phone number to submit enquiry.');
+      setError('Please enter your name and phone number to submit enquiry.');
+      return;
+    }
+    if (!tokenStorage.getAccess()) {
+      setError('Please sign in first to submit an enquiry to the advisor.');
       return;
     }
 
     setIsSubmitting(true);
-    let code = `99H-ENQ-${Math.floor(100000 + Math.random() * 900000)}`;
-
     const propIdNum = Number(property.id);
     try {
       const res = await inquiriesService.create({
@@ -40,26 +44,24 @@ export const EnquiryForm: React.FC<EnquiryFormProps> = ({ property, onScheduleVi
         message: message.trim(),
         source: 'web',
       });
-      if (res && res.data && res.data.id) {
-        code = `99H-ENQ-${res.data.id}`;
-      }
+      const code = res?.data?.id ? `99H-ENQ-${res.data.id}` : '99H-ENQ';
 
       if (wantsVisit && !isNaN(propIdNum)) {
         const nextDate = new Date();
         nextDate.setDate(nextDate.getDate() + 2);
-        visitsService.create({
+        await visitsService.create({
           property_id: propIdNum,
           requested_date: nextDate.toISOString(),
           user_notes: `Requested visit along with inquiry from ${name.trim()} (${mobile.trim()})`,
-        }).catch(() => {});
+        });
       }
-    } catch {
-      // Gracefully show confirmed lead code
+      setLeadCode(code);
+      setSubmitted(true);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Unable to submit enquiry. Please try again.');
+    } finally {
+      setIsSubmitting(false);
     }
-
-    setIsSubmitting(false);
-    setLeadCode(code);
-    setSubmitted(true);
   };
 
   return (
@@ -188,6 +190,12 @@ export const EnquiryForm: React.FC<EnquiryFormProps> = ({ property, onScheduleVi
               <span className="font-medium">I would like to schedule an in-person property visit</span>
             </label>
           </div>
+
+          {error && (
+            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              {error}
+            </div>
+          )}
 
           {/* Submit CTA */}
           <button

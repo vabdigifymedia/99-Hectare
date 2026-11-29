@@ -16,7 +16,11 @@ import {
 } from 'lucide-react';
 import { usersService, tokenStorage, ApiError } from '../../api';
 
-export const UserProfileView: React.FC = () => {
+interface UserProfileViewProps {
+  onNavigateRoute?: (route: string) => void;
+}
+
+export const UserProfileView: React.FC<UserProfileViewProps> = () => {
   const { state, store } = usePlatformStore();
   const user = state.currentUser || {
     id: 1,
@@ -152,6 +156,12 @@ export const UserProfileView: React.FC = () => {
 
         {/* Form Body */}
         <form onSubmit={handleSave} className="pt-16 p-6 sm:p-8 space-y-6">
+          {error && (
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-600" />
+              <span>{error}</span>
+            </div>
+          )}
           {isSaved && (
             <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   X, 
   RotateCcw, 
@@ -11,7 +11,7 @@ import {
   Check
 } from 'lucide-react';
 import { MarketplaceFilterState, MarketplaceRoute } from '../../types/marketplace';
-import { POPULAR_LOCATIONS } from '../../data/marketplaceData';
+import { locationsService, amenitiesService } from '../../api';
 
 interface FilterSidebarProps {
   route: MarketplaceRoute;
@@ -35,19 +35,29 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
   const [furnishingExpanded, setFurnishingExpanded] = useState(false);
   const [amenitiesExpanded, setAmenitiesExpanded] = useState(false);
   const [moreFiltersExpanded, setMoreFiltersExpanded] = useState(false);
+  const [cities, setCities] = useState<{ id: number; name: string }[]>([]);
+  const [localities, setLocalities] = useState<{ id: number; city_id: number; name: string }[]>([]);
+  const [amenitiesList, setAmenitiesList] = useState<string[]>([
+    'Parking', 'Swimming Pool', 'Gym', 'Security', 'Club House', 'Power Backup', 'Lift', 'Garden', 'CCTV'
+  ]);
 
-  // Sub-localities by city
-  const subLocalitiesMap: Record<string, string[]> = {
-    gurgaon: ['Sector 57', 'Sector 56', 'DLF Phase 1', 'DLF Phase 2', 'DLF Phase 4', 'Sushant Lok', 'Golf Course Road', 'Sector 63', 'Cyber City'],
-    mumbai: ['Bandra West', 'Pali Hill', 'Juhu', 'Worli', 'Andheri West', 'Powai', 'Lower Parel', 'South Mumbai'],
-    bangalore: ['Whitefield', 'Indiranagar', 'Koramangala', 'HSR Layout', 'Sarjapur Road', 'Hebbal', 'JP Nagar'],
-    noida: ['Sector 104', 'Sector 137', 'Sector 128', 'Sector 150', 'Sector 62', 'Expressway Corridor'],
-    hyderabad: ['Gachibowli', 'Hitec City', 'Jubilee Hills', 'Banjara Hills', 'Madhapur', 'Kondapur'],
-    pune: ['Wakad', 'Baner', 'Hinjewadi', 'Kalyani Nagar', 'Koregaon Park', 'Viman Nagar'],
-  };
+  useEffect(() => {
+    locationsService.listCities().then((res) => {
+      if (res?.data && res.data.length > 0) setCities(res.data);
+    }).catch(() => {});
+    locationsService.listLocalities().then((res) => {
+      if (res?.data && res.data.length > 0) setLocalities(res.data);
+    }).catch(() => {});
+    amenitiesService.list().then((res) => {
+      if (res?.data && res.data.length > 0) setAmenitiesList(res.data.map((a) => a.name));
+    }).catch(() => {});
+  }, []);
 
-  const currentCityKey = (filterState.location || 'gurgaon').toLowerCase();
-  const subLocalities = subLocalitiesMap[currentCityKey] || subLocalitiesMap['gurgaon'];
+  const currentCityKey = (filterState.location || '').toLowerCase();
+  const matchedCity = cities.find((c) => c.name.toLowerCase() === currentCityKey);
+  const subLocalities = matchedCity
+    ? localities.filter((l) => l.city_id === matchedCity.id).map((l) => l.name)
+    : localities.map((l) => l.name);
 
   // Dynamic Property Type options with reference mockup counts
   const getPropertyTypesWithCounts = () => {
@@ -122,7 +132,6 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
   };
 
   const furnishingOptions = ['Furnished', 'Semi Furnished', 'Unfurnished'];
-  const amenitiesList = ['Parking', 'Swimming Pool', 'Gym', 'Security', 'Club House', 'Power Backup', 'Lift', 'Garden', 'CCTV'];
 
   // Min and Max price defaults
   const isRent = route === 'rent';
@@ -169,12 +178,13 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
         {/* City Select */}
         <div className="relative">
           <select
-            value={filterState.location || 'gurgaon'}
+            value={filterState.location || ''}
             onChange={(e) => onUpdateFilters(p => ({ ...p, location: e.target.value }))}
             className="w-full text-xs font-semibold bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-800 appearance-none focus:outline-none focus:border-slate-400 cursor-pointer shadow-2xs"
           >
-            {POPULAR_LOCATIONS.map(loc => (
-              <option key={loc} value={loc.toLowerCase()}>{loc}</option>
+            <option value="">All Cities</option>
+            {cities.map(c => (
+              <option key={c.id} value={c.name.toLowerCase()}>{c.name}</option>
             ))}
           </select>
           <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -183,11 +193,11 @@ export const FilterSidebar: React.FC<FilterSidebarProps> = ({
         {/* Sector / Sub-Locality Select */}
         <div className="relative">
           <select
-            value={filterState.query || 'Sector 57'}
+            value={filterState.query || ''}
             onChange={(e) => onUpdateFilters(p => ({ ...p, query: e.target.value }))}
             className="w-full text-xs font-semibold bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-800 appearance-none focus:outline-none focus:border-slate-400 cursor-pointer shadow-2xs"
           >
-            <option value="">All Sectors</option>
+            <option value="">All Localities / Sectors</option>
             {subLocalities.map(sub => (
               <option key={sub} value={sub}>{sub}</option>
             ))}

@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { ConfirmModal } from '../common/ConfirmModal';
@@ -15,58 +14,55 @@ import {
   Check
 } from 'lucide-react';
 import { Report, ReportStatus } from '../../types/models';
-import { adminReportsService, tokenStorage } from '../../api';
+import { adminReportsService, tokenStorage, ApiError } from '../../api';
 
 export const AdminReportsView: React.FC = () => {
-  const { state, store } = usePlatformStore();
   const [filter, setFilter] = useState<string>('ALL');
   const [selectedReport, setSelectedReport] = useState<Report | null>(null);
   const [resolutionText, setResolutionText] = useState('');
   const [apiReports, setApiReports] = useState<Report[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchAdminReports = React.useCallback(async () => {
-    if (tokenStorage.getAccess()) {
-      setIsLoading(true);
-      try {
-        const statusParam = filter === 'ALL' ? undefined : filter;
-        const res = await adminReportsService.list({ status: statusParam });
-        if (res && Array.isArray(res.data)) {
-          const mapped: Report[] = res.data.map((r) => ({
-            id: r.id,
-            reporter_id: r.reporter_id,
-            reporter_name: 'Verified User',
-            property_id: r.property_id || undefined,
-            reported_property_title: 'Reported Property / Entity',
-            agent_id: r.agent_id || undefined,
-            builder_id: r.builder_id || undefined,
-            reported_user_id: r.reported_user_id || undefined,
-            reason: (r.reason as any) || 'MISLEADING_INFORMATION',
-            description: r.description || '',
-            status: (r.status as any) || 'OPEN',
-            resolution_notes: r.admin_notes || undefined,
-            resolved_by: r.resolved_by || undefined,
-            resolved_at: r.resolved_at || undefined,
-            created_at: r.created_at,
-            updated_at: r.updated_at,
-          }));
-          setApiReports(mapped);
-        }
-      } catch (err) {
-        console.error('Failed to fetch admin reports:', err);
-      } finally {
-        setIsLoading(false);
+    if (!tokenStorage.getAccess()) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const res = await adminReportsService.list({ page_size: 100 });
+      if (res && Array.isArray(res.data)) {
+        const mapped: Report[] = res.data.map((r) => ({
+          id: r.id,
+          reporter_id: r.reporter_id,
+          reporter_name: `User #${r.reporter_id}`,
+          property_id: r.property_id || undefined,
+          reported_property_title: r.property_id ? `Property #${r.property_id}` : r.agent_id ? `Agent #${r.agent_id}` : 'Reported Entity',
+          agent_id: r.agent_id || undefined,
+          builder_id: r.builder_id || undefined,
+          reported_user_id: r.reported_user_id || undefined,
+          reason: (r.reason as any) || 'MISLEADING_INFORMATION',
+          description: r.description || '',
+          status: (r.status as ReportStatus) || 'OPEN',
+          resolution_notes: r.admin_notes || undefined,
+          resolved_by: r.resolved_by || undefined,
+          resolved_at: r.resolved_at || undefined,
+          created_at: r.created_at,
+          updated_at: r.updated_at,
+        }));
+        setApiReports(mapped);
       }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to load reports.');
+    } finally {
+      setIsLoading(false);
     }
-  }, [filter]);
+  }, []);
 
   React.useEffect(() => {
     fetchAdminReports();
   }, [fetchAdminReports]);
 
-  const sourceReports = apiReports.length > 0 ? apiReports : state.reports;
-
-  const filteredReports = sourceReports.filter((r) => {
+  const filteredReports = apiReports.filter((r) => {
     if (filter === 'ALL') return true;
     return r.status === filter;
   });
@@ -78,27 +74,35 @@ export const AdminReportsView: React.FC = () => {
 
   const handleResolveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (selectedReport) {
-      if (tokenStorage.getAccess()) {
-        try {
-          await adminReportsService.resolve(selectedReport.id, { admin_notes: resolutionText });
-          fetchAdminReports();
-        } catch (err) {
-          console.error('Failed to resolve report via admin API:', err);
-        }
-      }
-      store.resolveReport(selectedReport.id, resolutionText);
+    if (!selectedReport) return;
+    setError(null);
+    try {
+      await adminReportsService.resolve(selectedReport.id, { admin_notes: resolutionText });
+      await fetchAdminReports();
       setSelectedReport(null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to resolve report.');
     }
   };
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+      {isLoading && (
+        <div className="p-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-500">
+          Loading safety reports...
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
             <ShieldAlert className="w-5 h-5 text-rose-600" />
-            <span>Trust, Safety & Fraud Complaint Moderation ({state.reports.length})</span>
+            <span>Trust, Safety & Fraud Complaint Moderation ({apiReports.length})</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Resolve buyer grievances, duplicate listing complaints, and unauthorized broker reports.
@@ -107,10 +111,10 @@ export const AdminReportsView: React.FC = () => {
 
         <div className="flex items-center gap-1.5 text-xs font-semibold">
           {[
-            { id: 'ALL', label: 'All Reports', count: state.reports.length },
-            { id: 'OPEN', label: 'Open / Pending', count: state.reports.filter(r => r.status === 'OPEN').length },
-            { id: 'UNDER_REVIEW', label: 'Under Review', count: state.reports.filter(r => r.status === 'UNDER_REVIEW').length },
-            { id: 'RESOLVED', label: 'Resolved', count: state.reports.filter(r => r.status === 'RESOLVED').length },
+            { id: 'ALL', label: 'All Reports', count: apiReports.length },
+            { id: 'OPEN', label: 'Open / Pending', count: apiReports.filter(r => r.status === 'OPEN').length },
+            { id: 'UNDER_REVIEW', label: 'Under Review', count: apiReports.filter(r => r.status === 'UNDER_REVIEW').length },
+            { id: 'RESOLVED', label: 'Resolved', count: apiReports.filter(r => r.status === 'RESOLVED').length },
           ].map((tab) => (
             <button
               key={tab.id}

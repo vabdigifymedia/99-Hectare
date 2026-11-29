@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
+import React, { useEffect, useState } from 'react';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { ConfirmModal } from '../common/ConfirmModal';
@@ -14,51 +13,63 @@ import {
   MapPin, 
   User, 
   Phone, 
-  Edit3
+  Edit3,
+  AlertCircle
 } from 'lucide-react';
 import { SiteVisit, SiteVisitStatus } from '../../types/models';
-import { visitsService, tokenStorage } from '../../api';
+import { visitsService, agentsService, tokenStorage, ApiError } from '../../api';
 
 export const AgentVisitsView: React.FC = () => {
-  const { state, store } = usePlatformStore();
-  const currentAgentId = state.currentAgent?.id || 2;
-  const [apiVisits, setApiVisits] = useState<SiteVisit[]>([]);
+  const [agentVisits, setAgentVisits] = useState<SiteVisit[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  React.useEffect(() => {
-    if (tokenStorage.getAccess() && currentAgentId) {
-      visitsService
-        .listByAgent(currentAgentId)
-        .then((res) => {
-          if (res && res.data) {
-            const items = Array.isArray((res.data as any).items) ? (res.data as any).items : [];
-            if (items.length > 0) {
-              const mapped: SiteVisit[] = items.map((v: any) => ({
-                id: v.id,
-                user_id: v.user_id,
-                agent_id: currentAgentId,
-                property_id: v.property_id,
-                property_title: v.property?.title || 'Property Listing',
-                property_location: v.property?.address || 'Prime Sector',
-                user_name: v.user?.full_name || 'Buyer',
-                user_phone: v.user?.phone || '',
-                requested_date: v.requested_date,
-                visit_date: v.requested_date,
-                time_slot: '11:00 AM - 12:00 PM',
-                status: (v.status as any) || 'REQUESTED',
-                user_notes: v.user_notes || '',
-                agent_notes: v.agent_notes || '',
-                created_at: v.created_at,
-              }));
-              setApiVisits(mapped);
-            }
-          }
-        })
-        .catch(() => {});
+  useEffect(() => {
+    if (!tokenStorage.getAccess()) {
+      setLoading(false);
+      return;
     }
-  }, [currentAgentId]);
-
-  const storeVisits = state.siteVisits.filter((v) => v.agent_id === currentAgentId || v.id <= 4);
-  const agentVisits = apiVisits.length > 0 ? apiVisits : storeVisits;
+    let active = true;
+    const loadVisits = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const agentRes = await agentsService.getMe();
+        const myAgentId = agentRes?.data?.id;
+        if (!myAgentId) {
+          if (active) setAgentVisits([]);
+          return;
+        }
+        const res = await visitsService.listByAgent(myAgentId);
+        const items = Array.isArray(res?.data?.items) ? res.data.items : [];
+        const mapped: SiteVisit[] = items.map((v) => ({
+          id: v.id,
+          user_id: v.user_id,
+          agent_id: myAgentId,
+          property_id: v.property_id,
+          property_title: v.property?.title || `Property #${v.property_id}`,
+          property_location: v.property?.address || v.property?.locality?.name || 'Site Visit',
+          user_name: v.user?.full_name || `Buyer #${v.user_id}`,
+          user_phone: v.user?.phone || '',
+          requested_date: v.requested_date,
+          visit_date: v.confirmed_date || v.requested_date,
+          time_slot: new Date(v.confirmed_date || v.requested_date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          status: (v.status as SiteVisitStatus) || 'REQUESTED',
+          user_notes: v.user_notes || '',
+          agent_notes: v.agent_notes || '',
+          created_at: v.created_at,
+        }));
+        if (active) setAgentVisits(mapped);
+      } catch (err) {
+        if (active) setError(err instanceof ApiError ? err.message : 'Failed to load site visits.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    loadVisits();
+    return () => { active = false; };
+  }, []);
 
   const [filter, setFilter] = useState<'ALL' | 'UPCOMING' | 'COMPLETED'>('ALL');
   const [editingNotesVisit, setEditingNotesVisit] = useState<SiteVisit | null>(null);
@@ -72,69 +83,74 @@ export const AgentVisitsView: React.FC = () => {
   });
 
   const handleConfirmVisit = async (visitId: number) => {
-    if (tokenStorage.getAccess()) {
-      try {
-        await visitsService.updateStatus(visitId, { status: 'CONFIRMED' });
-      } catch (err) {
-        console.error('Failed to confirm visit via API:', err);
-      }
+    setActionError(null);
+    try {
+      await visitsService.updateStatus(visitId, { status: 'CONFIRMED' });
+      setAgentVisits((prev) => prev.map((v) => (v.id === visitId ? { ...v, status: 'CONFIRMED' } : v)));
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'Failed to confirm visit.');
     }
-    store.updateSiteVisitStatus(visitId, 'CONFIRMED');
   };
 
   const handleMarkCompleted = async (visitId: number) => {
-    if (tokenStorage.getAccess()) {
-      try {
-        await visitsService.updateStatus(visitId, { status: 'COMPLETED' });
-      } catch (err) {
-        console.error('Failed to mark visit completed via API:', err);
-      }
+    setActionError(null);
+    try {
+      await visitsService.updateStatus(visitId, { status: 'COMPLETED' });
+      setAgentVisits((prev) => prev.map((v) => (v.id === visitId ? { ...v, status: 'COMPLETED' } : v)));
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'Failed to mark visit completed.');
     }
-    store.updateSiteVisitStatus(visitId, 'COMPLETED');
   };
 
   const handleSaveNotes = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (editingNotesVisit) {
-      if (tokenStorage.getAccess()) {
-        try {
-          await visitsService.updateStatus(editingNotesVisit.id, {
-            status: editingNotesVisit.status,
-            agent_notes: agentNoteText,
-          });
-        } catch (err) {
-          console.error('Failed to save visit notes via API:', err);
-        }
-      }
-      store.updateSiteVisitStatus(
-        editingNotesVisit.id,
-        editingNotesVisit.status,
-        undefined,
-        agentNoteText
+    if (!editingNotesVisit) return;
+    setActionError(null);
+    try {
+      await visitsService.updateStatus(editingNotesVisit.id, {
+        status: editingNotesVisit.status,
+        agent_notes: agentNoteText,
+      });
+      setAgentVisits((prev) =>
+        prev.map((v) => (v.id === editingNotesVisit.id ? { ...v, agent_notes: agentNoteText } : v))
       );
       setEditingNotesVisit(null);
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'Failed to save visit notes.');
     }
   };
 
   const handleCancelConfirm = async (reason?: string) => {
-    if (visitToCancel) {
-      if (tokenStorage.getAccess()) {
-        try {
-          await visitsService.updateStatus(visitToCancel.id, {
-            status: 'CANCELLED',
-            cancellation_reason: reason,
-          });
-        } catch (err) {
-          console.error('Failed to cancel visit via API:', err);
-        }
-      }
-      store.updateSiteVisitStatus(visitToCancel.id, 'CANCELLED', reason);
+    if (!visitToCancel) return;
+    setActionError(null);
+    try {
+      await visitsService.updateStatus(visitToCancel.id, {
+        status: 'CANCELLED',
+        cancellation_reason: reason,
+      });
+      setAgentVisits((prev) =>
+        prev.map((v) => (v.id === visitToCancel.id ? { ...v, status: 'CANCELLED', cancellation_reason: reason } : v))
+      );
+      setVisitToCancel(null);
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'Failed to cancel visit.');
       setVisitToCancel(null);
     }
   };
 
   return (
     <div className="space-y-6">
+      {(error || actionError) && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error || actionError}</span>
+        </div>
+      )}
+      {loading && (
+        <div className="p-4 rounded-xl bg-white border border-slate-200 text-xs text-slate-500">
+          Loading scheduled site visits...
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">

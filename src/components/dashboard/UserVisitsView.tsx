@@ -15,49 +15,68 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { SiteVisit } from '../../types/models';
-import { visitsService, tokenStorage } from '../../api';
+import { authService, visitsService, tokenStorage, ApiError } from '../../api';
 
 interface UserVisitsViewProps {
   onNavigateRoute: (route: string) => void;
+  onExploreProperties?: () => void;
 }
 
 export const UserVisitsView: React.FC<UserVisitsViewProps> = ({ onNavigateRoute }) => {
-  const { state, store } = usePlatformStore();
-  const currentUserId = state.currentUser?.id || 1;
+  const { store } = usePlatformStore();
   const [apiVisits, setApiVisits] = useState<SiteVisit[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const fetchVisits = React.useCallback(async () => {
+    if (!tokenStorage.getAccess()) {
+      setIsLoading(false);
+      return;
+    }
+    setIsLoading(true);
+    setError('');
+    try {
+      const meRes = await authService.me();
+      const userId = meRes?.data?.id;
+      if (!userId) {
+        setIsLoading(false);
+        return;
+      }
+      const res = await visitsService.listByUser(userId);
+      if (res && Array.isArray(res.data)) {
+        const mapped: SiteVisit[] = (res.data as any[]).map((v) => ({
+          id: v.id,
+          user_id: v.user_id,
+          agent_id: v.agent_id,
+          property_id: v.property_id,
+          property_title: v.property?.title || `Property #${v.property_id}`,
+          property_location: v.property?.address || 'Prime Sector',
+          user_name: v.user?.full_name || meRes.data.full_name || 'User',
+          user_phone: v.user?.phone || meRes.data.phone || '',
+          requested_date: v.requested_date,
+          visit_date: v.requested_date ? String(v.requested_date).split('T')[0] : '',
+          time_slot: v.requested_date && String(v.requested_date).includes('T')
+            ? new Date(v.requested_date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : '11:00 AM - 12:00 PM',
+          status: (v.status as any) || 'REQUESTED',
+          user_notes: v.user_notes || '',
+          agent_notes: v.agent_notes || '',
+          created_at: v.created_at,
+        }));
+        setApiVisits(mapped);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Unable to load site visits.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    if (tokenStorage.getAccess() && currentUserId) {
-      visitsService
-        .listByUser(currentUserId)
-        .then((res) => {
-          if (res && Array.isArray(res.data) && res.data.length > 0) {
-            const mapped: SiteVisit[] = (res.data as any[]).map((v) => ({
-              id: v.id,
-              user_id: v.user_id,
-              agent_id: v.agent_id,
-              property_id: v.property_id,
-              property_title: v.property?.title || 'Property Listing',
-              property_location: v.property?.address || 'Prime Sector',
-              user_name: v.user?.full_name || 'User',
-              user_phone: v.user?.phone || '',
-              requested_date: v.requested_date,
-              visit_date: v.requested_date,
-              time_slot: '11:00 AM - 12:00 PM',
-              status: (v.status as any) || 'REQUESTED',
-              user_notes: v.user_notes || '',
-              agent_notes: v.agent_notes || '',
-              created_at: v.created_at,
-            }));
-            setApiVisits(mapped);
-          }
-        })
-        .catch(() => {});
-    }
-  }, [currentUserId]);
+    fetchVisits();
+  }, [fetchVisits]);
 
-  const storeVisits = state.siteVisits.filter((v) => v.user_id === currentUserId);
-  const userVisits = apiVisits.length > 0 ? apiVisits : storeVisits;
+  const userVisits = apiVisits;
 
   const [visitToCancel, setVisitToCancel] = useState<SiteVisit | null>(null);
   const [reschedulingVisit, setReschedulingVisit] = useState<SiteVisit | null>(null);
@@ -66,17 +85,16 @@ export const UserVisitsView: React.FC<UserVisitsViewProps> = ({ onNavigateRoute 
 
   const handleCancelConfirm = async (reason?: string) => {
     if (visitToCancel) {
-      if (tokenStorage.getAccess()) {
-        try {
-          await visitsService.updateStatus(visitToCancel.id, {
-            status: 'CANCELLED',
-            cancellation_reason: reason,
-          });
-        } catch (err) {
-          console.error('Failed to cancel visit via API:', err);
-        }
+      try {
+        await visitsService.updateStatus(visitToCancel.id, {
+          status: 'CANCELLED',
+          cancellation_reason: reason,
+        });
+        store.updateSiteVisitStatus(visitToCancel.id, 'CANCELLED', reason);
+        await fetchVisits();
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : 'Failed to cancel visit.');
       }
-      store.updateSiteVisitStatus(visitToCancel.id, 'CANCELLED', reason);
       setVisitToCancel(null);
     }
   };
@@ -84,17 +102,16 @@ export const UserVisitsView: React.FC<UserVisitsViewProps> = ({ onNavigateRoute 
   const handleRescheduleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (reschedulingVisit && newDate) {
-      if (tokenStorage.getAccess()) {
-        try {
-          await visitsService.updateStatus(reschedulingVisit.id, {
-            status: 'RESCHEDULED',
-            confirmed_date: newDate,
-          });
-        } catch (err) {
-          console.error('Failed to reschedule visit via API:', err);
-        }
+      try {
+        await visitsService.updateStatus(reschedulingVisit.id, {
+          status: 'RESCHEDULED',
+          confirmed_date: `${newDate}T11:00:00`,
+        });
+        store.rescheduleSiteVisit(reschedulingVisit.id, newDate, newSlot);
+        await fetchVisits();
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : 'Failed to reschedule visit.');
       }
-      store.rescheduleSiteVisit(reschedulingVisit.id, newDate, newSlot);
       setReschedulingVisit(null);
     }
   };
@@ -119,7 +136,17 @@ export const UserVisitsView: React.FC<UserVisitsViewProps> = ({ onNavigateRoute 
         </button>
       </div>
 
-      {userVisits.length === 0 ? (
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+          {error}
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+          Loading scheduled visits...
+        </div>
+      ) : userVisits.length === 0 ? (
         <EmptyState
           icon={CalendarDays}
           title="No Site Visits Booked"

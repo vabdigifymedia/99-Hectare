@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
-import { 
+import React, { useEffect, useState } from 'react';
+import {
   Building2, 
   Users, 
   CalendarDays, 
@@ -16,8 +15,19 @@ import {
   Calendar,
   BarChart2,
   CheckCircle2,
-  Check
+  Check,
+  AlertCircle
 } from 'lucide-react';
+import {
+  agentsService,
+  inquiriesService,
+  visitsService,
+  ApiError,
+  AgentResponse,
+  PropertyResponse,
+  InquiryResponse,
+  VisitResponse,
+} from '../../api';
 
 interface AgentOverviewViewProps {
   onNavigateRoute: (route: string, params?: Record<string, string>) => void;
@@ -25,150 +35,166 @@ interface AgentOverviewViewProps {
   onOpenBulkUpload: () => void;
 }
 
+const formatAgentPrice = (price: number | string | null | undefined) => {
+  const num = Number(price || 0);
+  if (!num) return 'Price on Request';
+  if (num >= 10000000) return `₹${(num / 10000000).toFixed(2)} Cr`;
+  if (num >= 100000) return `₹${(num / 100000).toFixed(1)} Lakh`;
+  return `₹${num.toLocaleString('en-IN')}`;
+};
+
 export const AgentOverviewView: React.FC<AgentOverviewViewProps> = ({
   onNavigateRoute,
   onOpenNewPropertyWizard,
   onOpenBulkUpload,
 }) => {
-  const { state } = usePlatformStore();
   const [activeListingTab, setActiveListingTab] = useState('all');
+  const [agent, setAgent] = useState<AgentResponse | null>(null);
+  const [rawProperties, setRawProperties] = useState<PropertyResponse[]>([]);
+  const [rawLeads, setRawLeads] = useState<InquiryResponse[]>([]);
+  const [rawVisits, setRawVisits] = useState<VisitResponse[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const listingsData = [
-    {
-      id: 1,
-      title: '3 BHK Luxury Apartment',
-      location: 'Sector 57, Gurgaon',
-      type: 'Apartment',
-      areaLocation: 'Sector 57',
-      price: '₹1.25 Cr',
-      status: 'Active',
-      views: 326,
-      image: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=200&auto=format&fit=crop&q=80',
-    },
-    {
-      id: 2,
-      title: '4 BHK Premium Villa',
-      location: 'Golf Course Road, Gurgaon',
-      type: 'Villa',
-      areaLocation: 'Golf Course Rd',
-      price: '₹4.80 Cr',
-      status: 'Active',
-      views: 218,
-      image: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=200&auto=format&fit=crop&q=80',
-    },
-    {
-      id: 3,
-      title: 'Office Space for Lease',
-      location: 'MG Road, Gurgaon',
-      type: 'Commercial',
-      areaLocation: 'MG Road',
-      price: '₹2.40 Lakh/m',
-      status: 'Pending',
-      views: 156,
-      image: 'https://images.unsplash.com/photo-1497366216548-37526070297c?w=200&auto=format&fit=crop&q=80',
-    },
-    {
-      id: 4,
-      title: 'Residential Plot',
-      location: 'Sector 82, Faridabad',
-      type: 'Land',
-      areaLocation: 'Sector 82',
-      price: '₹45 Lakh',
-      status: 'Draft',
-      views: 64,
-      image: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=200&auto=format&fit=crop&q=80',
-    },
-    {
-      id: 5,
-      title: '2 BHK Apartment',
-      location: 'Sector 56, Gurgaon',
-      type: 'Apartment',
-      areaLocation: 'Sector 56',
-      price: '₹85 Lakh',
-      status: 'Active',
-      views: 312,
-      image: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=200&auto=format&fit=crop&q=80',
-    },
-  ];
+  useEffect(() => {
+    let active = true;
+    const loadAgentOverview = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const [agentRes, propsRes, leadsRes] = await Promise.allSettled([
+          agentsService.getMe(),
+          agentsService.listMyProperties({ page: 1, page_size: 20 }),
+          inquiriesService.listReceived(),
+        ]);
 
-  const recentLeads = [
-    {
-      id: 'L-1',
-      name: 'Rahul Mehta',
-      interest: '3 BHK Apartment, Sector 57',
-      time: '2 hours ago',
-      badge: 'New',
-      badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
-    },
-    {
-      id: 'L-2',
-      name: 'Priya Sharma',
-      interest: 'Villa, Golf Course Road',
-      time: '4 hours ago',
-      badge: 'Contacted',
-      badgeClass: 'bg-purple-50 text-purple-700 border-purple-200',
-    },
-    {
-      id: 'L-3',
-      name: 'Amit Singh',
-      interest: 'Office Space, MG Road',
-      time: '6 hours ago',
-      badge: 'Interested',
-      badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
-    },
-    {
-      id: 'L-4',
-      name: 'Neha Gupta',
-      interest: 'Plot, Sector 82',
-      time: '1 day ago',
-      badge: 'Visited',
-      badgeClass: 'bg-teal-50 text-teal-700 border-teal-200',
-    },
-    {
-      id: 'L-5',
-      name: 'Vikas Rana',
-      interest: '3 BHK Apartment, Gurgaon',
-      time: '1 day ago',
-      badge: 'Closed',
-      badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
-    },
-  ];
+        if (!active) return;
 
-  const upcomingVisits = [
-    {
-      id: 'v-1',
-      day: 'SAT',
-      date: '26',
-      month: 'SEP',
-      property: '3 BHK Apartment',
-      location: 'Sector 57, Gurgaon',
-      time: '10:00 AM - 11:00 AM',
-      lead: 'Rahul Mehta',
-      status: 'Confirmed',
-    },
-    {
-      id: 'v-2',
-      day: 'SAT',
-      date: '26',
-      month: 'SEP',
-      property: '2 BHK Apartment',
-      location: 'Sector 56, Gurgaon',
-      time: '2:00 PM - 3:00 PM',
-      lead: 'Neha Kapoor',
-      status: 'Scheduled',
-    },
-    {
-      id: 'v-3',
-      day: 'SUN',
-      date: '27',
-      month: 'SEP',
-      property: 'Villa',
-      location: 'Golf Course Road',
-      time: '11:30 AM - 12:30 PM',
-      lead: 'Aman Verma',
-      status: 'Confirmed',
-    },
-  ];
+        let loadedAgent: AgentResponse | null = null;
+        if (agentRes.status === 'fulfilled' && agentRes.value.data) {
+          loadedAgent = agentRes.value.data;
+          setAgent(loadedAgent);
+        }
+
+        if (propsRes.status === 'fulfilled') {
+          setRawProperties(Array.isArray(propsRes.value.data) ? propsRes.value.data : []);
+        }
+
+        if (leadsRes.status === 'fulfilled') {
+          setRawLeads(Array.isArray(leadsRes.value.data) ? leadsRes.value.data : []);
+        }
+
+        if (loadedAgent?.id) {
+          try {
+            const vRes = await visitsService.listByAgent(loadedAgent.id);
+            if (active) setRawVisits(Array.isArray(vRes.data?.items) ? vRes.data.items : []);
+          } catch {
+            if (active) setRawVisits([]);
+          }
+        }
+      } catch (err) {
+        if (active) setError(err instanceof ApiError ? err.message : 'Failed to load agent overview.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    loadAgentOverview();
+    return () => { active = false; };
+  }, []);
+
+  const allMappedListings = rawProperties.map((p) => {
+    const upperStatus = (p.status || '').toUpperCase();
+    const displayStatus =
+      upperStatus === 'ACTIVE' || upperStatus === 'APPROVED' || upperStatus === 'PUBLISHED'
+        ? 'Active'
+        : upperStatus.includes('PENDING')
+          ? 'Pending'
+          : upperStatus === 'DRAFT'
+            ? 'Draft'
+            : upperStatus === 'SOLD'
+              ? 'Sold'
+              : upperStatus === 'RENTED'
+                ? 'Rented'
+                : p.status;
+    const primaryMedia = p.media?.find((m) => m.is_primary) || p.media?.[0];
+    return {
+      id: p.id,
+      slug: p.slug || String(p.id),
+      title: p.title,
+      location: [p.locality?.name, p.city?.name].filter(Boolean).join(', ') || p.address || 'India',
+      type: (p.property_type || 'Property').replace(/^./, (c) => c.toUpperCase()),
+      areaLocation: p.locality?.name || p.city?.name || '—',
+      price: formatAgentPrice(p.price),
+      status: displayStatus,
+      rawStatus: upperStatus,
+      views: 0,
+      image:
+        primaryMedia?.url ||
+        'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=200&auto=format&fit=crop&q=80',
+    };
+  });
+
+  const listingsData = allMappedListings.filter((item) => {
+    if (activeListingTab === 'all') return true;
+    if (activeListingTab === 'active') return item.status === 'Active';
+    if (activeListingTab === 'pending') return item.status === 'Pending';
+    if (activeListingTab === 'draft') return item.status === 'Draft';
+    if (activeListingTab === 'sold') return item.status === 'Sold';
+    if (activeListingTab === 'rented') return item.status === 'Rented';
+    return true;
+  }).slice(0, 6);
+
+  const badgeStyleForLead = (status: string) => {
+    const s = (status || '').toUpperCase();
+    if (s === 'NEW') return { badge: 'New', badgeClass: 'bg-blue-50 text-blue-700 border-blue-200' };
+    if (s === 'CONTACTED') return { badge: 'Contacted', badgeClass: 'bg-purple-50 text-purple-700 border-purple-200' };
+    if (s === 'INTERESTED') return { badge: 'Interested', badgeClass: 'bg-amber-50 text-amber-700 border-amber-200' };
+    if (s === 'VISITED') return { badge: 'Visited', badgeClass: 'bg-teal-50 text-teal-700 border-teal-200' };
+    return { badge: status || 'Closed', badgeClass: 'bg-slate-100 text-slate-700 border-slate-200' };
+  };
+
+  const recentLeads = rawLeads.slice(0, 5).map((l) => {
+    const st = badgeStyleForLead(l.status);
+    return {
+      id: `L-${l.id}`,
+      name: l.name || `Buyer #${l.user_id}`,
+      interest: l.property?.title || `Property #${l.property_id || ''}`,
+      time: new Date(l.created_at).toLocaleDateString(),
+      badge: st.badge,
+      badgeClass: st.badgeClass,
+    };
+  });
+
+  const upcomingVisits = rawVisits.slice(0, 3).map((v) => {
+    const d = new Date(v.requested_date);
+    return {
+      id: `v-${v.id}`,
+      day: d.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase(),
+      date: String(d.getDate()),
+      month: d.toLocaleDateString('en-US', { month: 'short' }).toUpperCase(),
+      property: v.property?.title || `Property #${v.property_id}`,
+      location: v.user_notes || 'Site Visit',
+      time: d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      lead: v.user?.full_name || `Visitor #${v.user_id}`,
+      status: v.status,
+    };
+  });
+
+  const agentFirstName = (agent?.user?.full_name || agent?.agency_name || agent?.company_name || 'Agent').split(' ')[0].toUpperCase();
+  const activeCount = allMappedListings.filter((i) => i.status === 'Active').length;
+  const pendingCount = allMappedListings.filter((i) => i.status === 'Pending').length;
+  const draftCount = allMappedListings.filter((i) => i.status === 'Draft').length;
+  const soldCount = allMappedListings.filter((i) => i.status === 'Sold').length;
+  const rentedCount = allMappedListings.filter((i) => i.status === 'Rented').length;
+  const upcomingVisitsCount = rawVisits.filter((v) =>
+    ['PENDING', 'SCHEDULED', 'CONFIRMED'].includes((v.status || '').toUpperCase())
+  ).length;
+  const leadsNew = rawLeads.filter((l) => l.status?.toUpperCase() === 'NEW').length;
+  const leadsContacted = rawLeads.filter((l) => l.status?.toUpperCase() === 'CONTACTED').length;
+  const leadsInterested = rawLeads.filter((l) => l.status?.toUpperCase() === 'INTERESTED').length;
+  const leadsVisited = rawLeads.filter((l) => l.status?.toUpperCase() === 'VISITED').length;
+  const leadsClosed = rawLeads.filter((l) => l.status?.toUpperCase() === 'CLOSED').length;
+  const pct = (n: number) => (rawLeads.length ? `${Math.round((n / rawLeads.length) * 100)}%` : '0%');
 
   return (
     <div className="space-y-6">
@@ -177,7 +203,7 @@ export const AgentOverviewView: React.FC<AgentOverviewViewProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
           <div className="max-w-xl space-y-2">
             <span className="text-[10px] font-bold tracking-widest text-slate-300 uppercase">
-              WELCOME BACK, AMIT
+              WELCOME BACK, {agentFirstName}
             </span>
             <h1 className="text-2xl sm:text-3xl font-serif font-bold text-white tracking-tight">
               Here’s what’s happening with your business today
@@ -205,15 +231,22 @@ export const AgentOverviewView: React.FC<AgentOverviewViewProps> = ({
         </div>
       </div>
 
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
       {/* 2. Top 4 Metric KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: Active Listings */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
           <div className="space-y-1">
             <p className="text-xs font-semibold text-slate-500">Active Listings</p>
-            <p className="text-2xl font-bold text-slate-900">12</p>
-            <p className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1">
-              <span>↑</span> 2 new this week
+            <p className="text-2xl font-bold text-slate-900">{loading ? '—' : activeCount}</p>
+            <p className="text-[11px] font-semibold text-slate-500">
+              {allMappedListings.length} total listings
             </p>
           </div>
           <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -225,9 +258,9 @@ export const AgentOverviewView: React.FC<AgentOverviewViewProps> = ({
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
           <div className="space-y-1">
             <p className="text-xs font-semibold text-slate-500">Total Leads</p>
-            <p className="text-2xl font-bold text-slate-900">24</p>
-            <p className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1">
-              <span>↑</span> 5 new this week
+            <p className="text-2xl font-bold text-slate-900">{loading ? '—' : rawLeads.length}</p>
+            <p className="text-[11px] font-semibold text-blue-600">
+              {leadsNew} new inquiries
             </p>
           </div>
           <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -239,9 +272,9 @@ export const AgentOverviewView: React.FC<AgentOverviewViewProps> = ({
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
           <div className="space-y-1">
             <p className="text-xs font-semibold text-slate-500">Upcoming Visits</p>
-            <p className="text-2xl font-bold text-slate-900">8</p>
-            <p className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1">
-              <span>↑</span> 3 this week
+            <p className="text-2xl font-bold text-slate-900">{loading ? '—' : upcomingVisitsCount}</p>
+            <p className="text-[11px] font-semibold text-slate-500">
+              {rawVisits.length} total scheduled
             </p>
           </div>
           <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -252,10 +285,10 @@ export const AgentOverviewView: React.FC<AgentOverviewViewProps> = ({
         {/* Card 4: Verified Profile */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
           <div className="space-y-1">
-            <p className="text-xs font-semibold text-slate-500">Verified Profile</p>
+            <p className="text-xs font-semibold text-slate-500">Profile Status</p>
             <div className="pt-0.5">
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                <Check className="w-3 h-3" /> Verified
+                <Check className="w-3 h-3" /> {agent?.verification_status || 'Unverified'}
               </span>
             </div>
             <p className="text-[11px] font-medium text-slate-400">RERA Licensed</p>
@@ -371,7 +404,7 @@ export const AgentOverviewView: React.FC<AgentOverviewViewProps> = ({
                 <circle cx="50" cy="50" r="38" fill="none" stroke="#64748B" strokeWidth="12" strokeDasharray="19.1 219.6" strokeDashoffset="-219.6" />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-xl font-black text-slate-900 leading-tight">24</span>
+                <span className="text-xl font-black text-slate-900 leading-tight">{rawLeads.length}</span>
                 <span className="text-[9px] text-slate-400 font-medium">Total Leads</span>
               </div>
             </div>
@@ -380,23 +413,23 @@ export const AgentOverviewView: React.FC<AgentOverviewViewProps> = ({
             <div className="space-y-1.5 text-xs flex-1">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-blue-600" /> New</span>
-                <span className="font-bold text-slate-700">8 <span className="text-slate-400 font-normal">33%</span></span>
+                <span className="font-bold text-slate-700">{leadsNew} <span className="text-slate-400 font-normal">{pct(leadsNew)}</span></span>
               </div>
               <div className="flex items-center justify-between text-[11px]">
                 <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-cyan-500" /> Contacted</span>
-                <span className="font-bold text-slate-700">6 <span className="text-slate-400 font-normal">25%</span></span>
+                <span className="font-bold text-slate-700">{leadsContacted} <span className="text-slate-400 font-normal">{pct(leadsContacted)}</span></span>
               </div>
               <div className="flex items-center justify-between text-[11px]">
                 <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-500" /> Interested</span>
-                <span className="font-bold text-slate-700">5 <span className="text-slate-400 font-normal">21%</span></span>
+                <span className="font-bold text-slate-700">{leadsInterested} <span className="text-slate-400 font-normal">{pct(leadsInterested)}</span></span>
               </div>
               <div className="flex items-center justify-between text-[11px]">
                 <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-purple-500" /> Visited</span>
-                <span className="font-bold text-slate-700">3 <span className="text-slate-400 font-normal">13%</span></span>
+                <span className="font-bold text-slate-700">{leadsVisited} <span className="text-slate-400 font-normal">{pct(leadsVisited)}</span></span>
               </div>
               <div className="flex items-center justify-between text-[11px]">
                 <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-slate-500" /> Closed</span>
-                <span className="font-bold text-slate-700">2 <span className="text-slate-400 font-normal">8%</span></span>
+                <span className="font-bold text-slate-700">{leadsClosed} <span className="text-slate-400 font-normal">{pct(leadsClosed)}</span></span>
               </div>
             </div>
           </div>
@@ -446,12 +479,12 @@ export const AgentOverviewView: React.FC<AgentOverviewViewProps> = ({
           {/* Status Filter Tabs matching Agent reference image */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
             {[
-              { id: 'all', label: 'All (12)' },
-              { id: 'active', label: 'Active (7)' },
-              { id: 'pending', label: 'Pending (2)' },
-              { id: 'draft', label: 'Draft (1)' },
-              { id: 'sold', label: 'Sold (1)' },
-              { id: 'rented', label: 'Rented (1)' },
+              { id: 'all', label: `All (${allMappedListings.length})` },
+              { id: 'active', label: `Active (${activeCount})` },
+              { id: 'pending', label: `Pending (${pendingCount})` },
+              { id: 'draft', label: `Draft (${draftCount})` },
+              { id: 'sold', label: `Sold (${soldCount})` },
+              { id: 'rented', label: `Rented (${rentedCount})` },
             ].map((tab) => (
               <button
                 key={tab.id}

@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
+import React, { useEffect, useState } from 'react';
 import { 
   Users, 
   UserCheck, 
@@ -21,128 +20,166 @@ import {
   FileText,
   Shield,
   HelpCircle,
-  Sparkles
+  Sparkles,
+  AlertCircle
 } from 'lucide-react';
+import {
+  authService,
+  adminUsersService,
+  adminPropertiesService,
+  adminAgentsService,
+  adminInquiriesService,
+  adminReportsService,
+  PropertyResponse,
+  AgentResponse,
+  InquiryResponse,
+  UserResponse,
+  ApiError,
+} from '../../api';
 
 interface AdminOverviewViewProps {
   onNavigateRoute: (route: string, params?: Record<string, string>) => void;
 }
 
+const formatAdminPrice = (price: string | number | null | undefined) => {
+  const num = Number(price || 0);
+  if (!num) return 'Price on Request';
+  if (num >= 10000000) return `₹${(num / 10000000).toFixed(2)} Cr`;
+  if (num >= 100000) return `₹${(num / 100000).toFixed(1)} Lakh`;
+  return `₹${num.toLocaleString('en-IN')}`;
+};
+
 export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
   onNavigateRoute,
 }) => {
-  const { state, store } = usePlatformStore();
   const [approvalTab, setApprovalTab] = useState<'properties' | 'agents' | 'leads'>('properties');
+  const [meUser, setMeUser] = useState<UserResponse | null>(null);
+  const [totalUsers, setTotalUsers] = useState(0);
+  const [activeUsers, setActiveUsers] = useState(0);
+  const [totalProperties, setTotalProperties] = useState(0);
+  const [pendingPropsCount, setPendingPropsCount] = useState(0);
+  const [verifiedAgentsCount, setVerifiedAgentsCount] = useState(0);
+  const [pendingAgentsCount, setPendingAgentsCount] = useState(0);
+  const [totalLeadsCount, setTotalLeadsCount] = useState(0);
+  const [pendingLeadsCount, setPendingLeadsCount] = useState(0);
+  const [openReportsCount, setOpenReportsCount] = useState(0);
 
-  const pendingProperties = [
-    {
-      id: 1,
-      num: 1,
-      title: 'Luxury 3 BHK Apartment',
-      location: 'Sector 57, Gurgaon',
-      type: 'Apartment',
-      price: '₹1.25 Cr',
-      submitted: '2 hours ago',
-      status: 'Pending',
-      image: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=200&auto=format&fit=crop&q=80',
-    },
-    {
-      id: 2,
-      num: 2,
-      title: 'Villa with Garden',
-      location: 'Golf Course Road, Gurgaon',
-      type: 'Villa',
-      price: '₹4.80 Cr',
-      submitted: '4 hours ago',
-      status: 'Pending',
-      image: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=200&auto=format&fit=crop&q=80',
-    },
-    {
-      id: 3,
-      num: 3,
-      title: 'Commercial Office Space',
-      location: 'MG Road, Gurgaon',
-      type: 'Commercial',
-      price: '₹2.40 Lakh/m',
-      submitted: '6 hours ago',
-      status: 'Pending',
-      image: 'https://images.unsplash.com/photo-1497366216548-37526070297c?w=200&auto=format&fit=crop&q=80',
-    },
-    {
-      id: 4,
-      num: 4,
-      title: 'Residential Plot',
-      location: 'Sector 82, Faridabad',
-      type: 'Land',
-      price: '₹45 Lakh',
-      submitted: '8 hours ago',
-      status: 'Pending',
-      image: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=200&auto=format&fit=crop&q=80',
-    },
-    {
-      id: 5,
-      num: 5,
-      title: '2 BHK Apartment',
-      location: 'Sector 56, Gurgaon',
-      type: 'Apartment',
-      price: '₹85 Lakh',
-      submitted: '10 hours ago',
-      status: 'Pending',
-      image: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=200&auto=format&fit=crop&q=80',
-    },
-  ];
+  const [allSampleProps, setAllSampleProps] = useState<PropertyResponse[]>([]);
+  const [pendingPropRows, setPendingPropRows] = useState<PropertyResponse[]>([]);
+  const [pendingAgentRows, setPendingAgentRows] = useState<AgentResponse[]>([]);
+  const [pendingLeadRows, setPendingLeadRows] = useState<InquiryResponse[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const pendingAgents = [
-    {
-      id: 1,
-      num: 1,
-      title: 'Rahul Properties & Associates',
-      location: 'DLF Phase 5, Gurgaon',
-      type: 'Agency',
-      price: 'RERA-HR-2024-991',
-      submitted: '3 hours ago',
-      status: 'Pending',
-      image: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=200&auto=format&fit=crop&q=80',
-    },
-    {
-      id: 2,
-      num: 2,
-      title: 'Apex Prime Realty',
-      location: 'Sector 62, Noida',
-      type: 'Broker',
-      price: 'RERA-UP-2024-118',
-      submitted: '5 hours ago',
-      status: 'Pending',
-      image: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=200&auto=format&fit=crop&q=80',
-    }
-  ];
+  useEffect(() => {
+    let active = true;
+    const loadAdminOverview = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const [
+          meRes,
+          uAllRes,
+          uActRes,
+          pAllRes,
+          pPendRes,
+          aVerRes,
+          aPendRes,
+          iAllRes,
+          iPendRes,
+          rOpenRes,
+        ] = await Promise.allSettled([
+          authService.me(),
+          adminUsersService.list({ page: 1, page_size: 1 }),
+          adminUsersService.list({ is_active: true, page: 1, page_size: 1 }),
+          adminPropertiesService.list({ page: 1, page_size: 100 }),
+          adminPropertiesService.list({ status: 'PENDING_VERIFICATION', page: 1, page_size: 5 }),
+          adminAgentsService.list({ verification_status: 'VERIFIED', page: 1, page_size: 1 }),
+          adminAgentsService.list({ verification_status: 'PENDING', page: 1, page_size: 5 }),
+          adminInquiriesService.list({ page: 1, page_size: 1 }),
+          adminInquiriesService.list({ is_admin_approved: false, page: 1, page_size: 5 }),
+          adminReportsService.list({ status: 'OPEN', page: 1, page_size: 1 }),
+        ]);
 
-  const pendingLeads = [
-    {
-      id: 1,
-      num: 1,
-      title: 'Lead #L-0254 (Buyer Interest)',
-      location: 'Golf Course Road, Gurgaon',
-      type: 'Inquiry',
-      price: 'Budget: ₹5 Cr',
-      submitted: '1 hour ago',
-      status: 'Pending',
-      image: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
-    },
-    {
-      id: 2,
-      num: 2,
-      title: 'Lead #L-0255 (Site Tour Request)',
-      location: 'Sector 57, Gurgaon',
-      type: 'Visit',
-      price: 'Budget: ₹1.5 Cr',
-      submitted: '2 hours ago',
-      status: 'Pending',
-      image: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
-    }
-  ];
+        if (!active) return;
+        if (meRes.status === 'fulfilled' && meRes.value.data) setMeUser(meRes.value.data);
+        if (uAllRes.status === 'fulfilled') setTotalUsers(uAllRes.value.total ?? 0);
+        if (uActRes.status === 'fulfilled') setActiveUsers(uActRes.value.total ?? 0);
+        if (pAllRes.status === 'fulfilled') {
+          setTotalProperties(pAllRes.value.total ?? 0);
+          setAllSampleProps(Array.isArray(pAllRes.value.data) ? pAllRes.value.data : []);
+        }
+        if (pPendRes.status === 'fulfilled') {
+          setPendingPropsCount(pPendRes.value.total ?? 0);
+          setPendingPropRows(Array.isArray(pPendRes.value.data) ? pPendRes.value.data : []);
+        }
+        if (aVerRes.status === 'fulfilled') setVerifiedAgentsCount(aVerRes.value.total ?? 0);
+        if (aPendRes.status === 'fulfilled') {
+          setPendingAgentsCount(aPendRes.value.total ?? 0);
+          setPendingAgentRows(Array.isArray(aPendRes.value.data) ? aPendRes.value.data : []);
+        }
+        if (iAllRes.status === 'fulfilled') setTotalLeadsCount(iAllRes.value.total ?? 0);
+        if (iPendRes.status === 'fulfilled') {
+          setPendingLeadsCount(iPendRes.value.total ?? 0);
+          setPendingLeadRows(Array.isArray(iPendRes.value.data) ? iPendRes.value.data : []);
+        }
+        if (rOpenRes.status === 'fulfilled') setOpenReportsCount(rOpenRes.value.total ?? 0);
+      } catch (err) {
+        if (active) setError(err instanceof ApiError ? err.message : 'Failed to load admin overview.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    loadAdminOverview();
+    return () => { active = false; };
+  }, []);
+
+  const pendingProperties = pendingPropRows.map((p, idx) => ({
+    id: p.id,
+    num: idx + 1,
+    title: p.title,
+    location: [p.locality?.name, p.city?.name].filter(Boolean).join(', ') || p.address || 'India',
+    type: (p.property_type || 'Property').replace(/^./, (c) => c.toUpperCase()),
+    price: formatAdminPrice(p.price),
+    submitted: new Date(p.created_at).toLocaleDateString(),
+    status: p.status,
+    image: p.media?.[0]?.url || 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=200&auto=format&fit=crop&q=80',
+  }));
+
+  const pendingAgents = pendingAgentRows.map((ag, idx) => ({
+    id: ag.id,
+    num: idx + 1,
+    title: ag.agency_name || ag.company_name || `Agent #${ag.id}`,
+    location: ag.email || ag.phone || 'Brokerage',
+    type: 'Agency',
+    price: ag.rera_registration_number || 'RERA Pending',
+    submitted: new Date(ag.created_at).toLocaleDateString(),
+    status: ag.verification_status,
+    image: ag.profile_image || 'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=200&auto=format&fit=crop&q=80',
+  }));
+
+  const pendingLeads = pendingLeadRows.map((inq, idx) => ({
+    id: inq.id,
+    num: idx + 1,
+    title: inq.name || `Lead #${inq.id}`,
+    location: inq.property?.title || inq.message || 'Buyer Inquiry',
+    type: 'Inquiry',
+    price: inq.source || 'Portal',
+    submitted: new Date(inq.created_at).toLocaleDateString(),
+    status: inq.is_admin_approved ? 'Approved' : 'Pending',
+    image: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
+  }));
 
   const activeTableItems = approvalTab === 'properties' ? pendingProperties : approvalTab === 'agents' ? pendingAgents : pendingLeads;
+
+  const adminFirstName = meUser?.full_name?.split(' ')[0] || 'Admin';
+  const aptCount = allSampleProps.filter((p) => p.property_type?.toLowerCase() === 'apartment').length;
+  const villaCount = allSampleProps.filter((p) => p.property_type?.toLowerCase() === 'villa').length;
+  const houseCount = allSampleProps.filter((p) => p.property_type?.toLowerCase() === 'house').length;
+  const plotCount = allSampleProps.filter((p) => p.property_type?.toLowerCase() === 'plot').length;
+  const commCount = allSampleProps.filter((p) => p.property_type?.toLowerCase() === 'commercial').length;
+  const otherCount = Math.max(0, allSampleProps.length - aptCount - villaCount - houseCount - plotCount - commCount);
+  const typePct = (n: number) => (allSampleProps.length ? `${Math.round((n / allSampleProps.length) * 100)}%` : '0%');
 
   return (
     <div className="space-y-6">
@@ -157,13 +194,13 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
               <span className="text-slate-400 text-xs">•</span>
               <div className="flex items-center gap-1.5 text-xs text-slate-300">
                 <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                <span>Wed, 24 Sep 2025</span>
+                <span>{new Date().toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>
                 <span className="text-slate-500">|</span>
-                <span className="text-slate-400 text-[11px]">Last updated 10:24 AM</span>
+                <span className="text-slate-400 text-[11px]">Live Platform Data</span>
               </div>
             </div>
             <h1 className="text-2xl sm:text-3xl font-serif font-bold text-white tracking-tight">
-              Good morning, Amit
+              Good morning, {adminFirstName}
             </h1>
             <p className="text-xs text-slate-300 leading-relaxed">
               Here’s what’s happening on your platform today.
@@ -188,6 +225,13 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
         </div>
       </div>
 
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
       {/* 2. Top 10 KPI Metric Cards (Row 1: 4 cards + Row 2: 6 cards) */}
       <div className="space-y-4">
         {/* Row 1: 4 Major KPI Cards */}
@@ -196,9 +240,9 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
           <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
             <div className="space-y-1">
               <p className="text-xs font-semibold text-slate-500">Total Users</p>
-              <p className="text-2xl font-bold text-slate-900">2,480</p>
-              <p className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1">
-                <span>↑</span> 12% from last month
+              <p className="text-2xl font-bold text-slate-900">{loading ? '—' : totalUsers.toLocaleString()}</p>
+              <p className="text-[11px] font-semibold text-slate-500">
+                Registered platform accounts
               </p>
             </div>
             <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -210,9 +254,9 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
           <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
             <div className="space-y-1">
               <p className="text-xs font-semibold text-slate-500">Active Users</p>
-              <p className="text-2xl font-bold text-slate-900">2,231</p>
-              <p className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1">
-                <span>↑</span> 10% from last month
+              <p className="text-2xl font-bold text-slate-900">{loading ? '—' : activeUsers.toLocaleString()}</p>
+              <p className="text-[11px] font-semibold text-emerald-600">
+                Enabled user accounts
               </p>
             </div>
             <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -224,9 +268,9 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
           <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
             <div className="space-y-1">
               <p className="text-xs font-semibold text-slate-500">Total Properties</p>
-              <p className="text-2xl font-bold text-slate-900">1,284</p>
-              <p className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1">
-                <span>↑</span> 8% from last month
+              <p className="text-2xl font-bold text-slate-900">{loading ? '—' : totalProperties.toLocaleString()}</p>
+              <p className="text-[11px] font-semibold text-blue-600">
+                Total marketplace inventory
               </p>
             </div>
             <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -238,9 +282,9 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
           <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
             <div className="space-y-1">
               <p className="text-xs font-semibold text-slate-500">Pending Properties</p>
-              <p className="text-2xl font-bold text-slate-900">124</p>
-              <p className="text-[11px] font-semibold text-rose-500 flex items-center gap-1">
-                <span>↓</span> 15% from last month
+              <p className="text-2xl font-bold text-slate-900">{loading ? '—' : pendingPropsCount.toLocaleString()}</p>
+              <p className="text-[11px] font-semibold text-amber-600">
+                Awaiting verification
               </p>
             </div>
             <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
@@ -257,8 +301,8 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
               <span className="text-[11px] font-medium text-slate-500">Verified Agents</span>
               <ShieldCheck className="w-4 h-4 text-blue-600" />
             </div>
-            <p className="text-lg font-bold text-slate-900">342</p>
-            <p className="text-[10px] font-semibold text-emerald-600">↑ 12% from last month</p>
+            <p className="text-lg font-bold text-slate-900">{loading ? '—' : verifiedAgentsCount}</p>
+            <p className="text-[10px] font-semibold text-emerald-600">Accredited brokers</p>
           </div>
 
           {/* Card 6: Pending Agent Verification */}
@@ -267,18 +311,18 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
               <span className="text-[11px] font-medium text-slate-500">Pending Agent Verif.</span>
               <Users className="w-4 h-4 text-purple-600" />
             </div>
-            <p className="text-lg font-bold text-slate-900">28</p>
-            <p className="text-[10px] font-semibold text-rose-500">↓ 20% from last month</p>
+            <p className="text-lg font-bold text-slate-900">{loading ? '—' : pendingAgentsCount}</p>
+            <p className="text-[10px] font-semibold text-amber-600">Pending queue</p>
           </div>
 
           {/* Card 7: New Leads */}
           <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs space-y-1">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-500">New Leads</span>
+              <span className="text-[11px] font-medium text-slate-500">Total Leads</span>
               <Zap className="w-4 h-4 text-emerald-600" />
             </div>
-            <p className="text-lg font-bold text-slate-900">186</p>
-            <p className="text-[10px] font-semibold text-emerald-600">↑ 18% from last month</p>
+            <p className="text-lg font-bold text-slate-900">{loading ? '—' : totalLeadsCount}</p>
+            <p className="text-[10px] font-semibold text-emerald-600">Buyer inquiries</p>
           </div>
 
           {/* Card 8: Pending Lead Approvals */}
@@ -287,8 +331,8 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
               <span className="text-[11px] font-medium text-slate-500">Pending Lead Appr.</span>
               <Lock className="w-4 h-4 text-amber-600" />
             </div>
-            <p className="text-lg font-bold text-slate-900">34</p>
-            <p className="text-[10px] font-semibold text-rose-500">↓ 25% from last month</p>
+            <p className="text-lg font-bold text-slate-900">{loading ? '—' : pendingLeadsCount}</p>
+            <p className="text-[10px] font-semibold text-amber-600">Gatekeeper queue</p>
           </div>
 
           {/* Card 9: Open Complaints */}
@@ -297,8 +341,8 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
               <span className="text-[11px] font-medium text-slate-500">Open Complaints</span>
               <AlertTriangle className="w-4 h-4 text-rose-500" />
             </div>
-            <p className="text-lg font-bold text-slate-900">12</p>
-            <p className="text-[10px] font-semibold text-rose-500">↓ 40% from last month</p>
+            <p className="text-lg font-bold text-slate-900">{loading ? '—' : openReportsCount}</p>
+            <p className="text-[10px] font-semibold text-rose-500">Open reports</p>
           </div>
 
           {/* Card 10: Revenue (This Month) */}
@@ -307,7 +351,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
               <span className="text-[11px] font-medium text-slate-500">Revenue (Month)</span>
               <Receipt className="w-4 h-4 text-purple-600" />
             </div>
-            <p className="text-lg font-bold text-slate-900">₹ 12.5 Lakh</p>
+            <p className="text-lg font-bold text-slate-900">N/A</p>
             <p className="text-[10px] font-semibold text-emerald-600">↑ 22% from last month</p>
           </div>
         </div>
@@ -441,27 +485,27 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
             <div className="space-y-1 text-xs flex-1">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-blue-600" /> Apartments</span>
-                <span className="font-bold text-slate-700">48% <span className="text-slate-400 font-normal">617</span></span>
+                <span className="font-bold text-slate-700">{typePct(aptCount)} <span className="text-slate-400 font-normal">{aptCount}</span></span>
               </div>
               <div className="flex items-center justify-between text-[11px]">
                 <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-cyan-500" /> Villas</span>
-                <span className="font-bold text-slate-700">18% <span className="text-slate-400 font-normal">231</span></span>
+                <span className="font-bold text-slate-700">{typePct(villaCount)} <span className="text-slate-400 font-normal">{villaCount}</span></span>
               </div>
               <div className="flex items-center justify-between text-[11px]">
                 <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Houses</span>
-                <span className="font-bold text-slate-700">12% <span className="text-slate-400 font-normal">154</span></span>
+                <span className="font-bold text-slate-700">{typePct(houseCount)} <span className="text-slate-400 font-normal">{houseCount}</span></span>
               </div>
               <div className="flex items-center justify-between text-[11px]">
                 <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-500" /> Plots</span>
-                <span className="font-bold text-slate-700">10% <span className="text-slate-400 font-normal">128</span></span>
+                <span className="font-bold text-slate-700">{typePct(plotCount)} <span className="text-slate-400 font-normal">{plotCount}</span></span>
               </div>
               <div className="flex items-center justify-between text-[11px]">
                 <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-purple-500" /> Commercial</span>
-                <span className="font-bold text-slate-700">8% <span className="text-slate-400 font-normal">103</span></span>
+                <span className="font-bold text-slate-700">{typePct(commCount)} <span className="text-slate-400 font-normal">{commCount}</span></span>
               </div>
               <div className="flex items-center justify-between text-[11px]">
                 <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-slate-500" /> Others</span>
-                <span className="font-bold text-slate-700">4% <span className="text-slate-400 font-normal">51</span></span>
+                <span className="font-bold text-slate-700">{typePct(otherCount)} <span className="text-slate-400 font-normal">{otherCount}</span></span>
               </div>
             </div>
           </div>
@@ -564,7 +608,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              Properties (124)
+              Properties ({pendingPropsCount})
             </button>
             <button
               onClick={() => setApprovalTab('agents')}
@@ -574,7 +618,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              Agents (28)
+              Agents ({pendingAgentsCount})
             </button>
             <button
               onClick={() => setApprovalTab('leads')}
@@ -584,7 +628,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              Leads (34)
+              Leads ({pendingLeadsCount})
             </button>
           </div>
 

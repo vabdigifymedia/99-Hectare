@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { 
@@ -15,51 +14,56 @@ import {
   CheckCircle2, 
   X,
   ExternalLink,
-  ChevronDown
+  ChevronDown,
+  AlertCircle
 } from 'lucide-react';
 import { Inquiry, InquiryStatus } from '../../types/models';
-import { inquiriesService, tokenStorage } from '../../api';
+import { inquiriesService, tokenStorage, ApiError } from '../../api';
 
 interface AgentLeadsViewProps {
   onNavigateRoute: (route: string) => void;
 }
 
 export const AgentLeadsView: React.FC<AgentLeadsViewProps> = ({ onNavigateRoute }) => {
-  const { state, store } = usePlatformStore();
-  const currentAgentId = state.currentAgent?.id || 2;
-  const [apiInquiries, setApiInquiries] = useState<Inquiry[]>([]);
+  const [agentInquiries, setAgentInquiries] = useState<Inquiry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (tokenStorage.getAccess()) {
-      inquiriesService
-        .listReceived()
-        .then((res) => {
-          if (res && Array.isArray(res.data) && res.data.length > 0) {
-            const mapped: Inquiry[] = res.data.map((item) => ({
-              id: item.id,
-              user_id: item.user_id,
-              user_name: item.name || 'Buyer',
-              user_email: item.email || '',
-              user_phone: item.phone || '',
-              property_id: item.property_id || undefined,
-              property_title: item.property?.title,
-              agent_id: item.agent_id || undefined,
-              message: item.message || '',
-              status: (item.status as any) || 'NEW',
-              source: item.source || 'portal',
-              is_admin_approved: item.is_admin_approved,
-              admin_notes: item.admin_notes || undefined,
-              created_at: item.created_at,
-            }));
-            setApiInquiries(mapped);
-          }
-        })
-        .catch(() => {});
+    if (!tokenStorage.getAccess()) {
+      setLoading(false);
+      return;
     }
+    setLoading(true);
+    setError(null);
+    inquiriesService
+      .listReceived()
+      .then((res) => {
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        const mapped: Inquiry[] = rows.map((item) => ({
+          id: item.id,
+          user_id: item.user_id,
+          user_name: item.name || 'Buyer',
+          user_email: item.email || '',
+          user_phone: item.phone || '',
+          property_id: item.property_id || undefined,
+          property_title: item.property?.title,
+          agent_id: item.agent_id || undefined,
+          message: item.message || '',
+          status: (item.status as InquiryStatus) || 'NEW',
+          source: item.source || 'portal',
+          is_admin_approved: item.is_admin_approved,
+          admin_notes: item.admin_notes || undefined,
+          created_at: item.created_at,
+        }));
+        setAgentInquiries(mapped);
+      })
+      .catch((err) => {
+        setError(err instanceof ApiError ? err.message : 'Failed to load leads.');
+      })
+      .finally(() => setLoading(false));
   }, []);
-
-  const storeInquiries = state.inquiries.filter((i) => i.agent_id === currentAgentId || i.id <= 6);
-  const agentInquiries = apiInquiries.length > 0 ? apiInquiries : storeInquiries;
 
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
   const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(null);
@@ -71,20 +75,32 @@ export const AgentLeadsView: React.FC<AgentLeadsViewProps> = ({ onNavigateRoute 
     return inq.status === filterStatus;
   });
 
-  const handleStatusUpdate = (id: number, nextStatus: InquiryStatus) => {
-    if (tokenStorage.getAccess()) {
-      inquiriesService.update(id, { status: nextStatus }).catch(() => {});
+  const handleStatusUpdate = async (id: number, nextStatus: InquiryStatus) => {
+    setActionError(null);
+    try {
+      await inquiriesService.update(id, { status: nextStatus });
+      setAgentInquiries((prev) => prev.map((i) => (i.id === id ? { ...i, status: nextStatus } : i)));
+      if (selectedInquiry && selectedInquiry.id === id) {
+        setSelectedInquiry((prev) => (prev ? { ...prev, status: nextStatus } : null));
+      }
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'Failed to update lead status.');
     }
-    store.updateInquiryStatus(id, nextStatus);
-    if (selectedInquiry && selectedInquiry.id === id) {
-      setSelectedInquiry((prev) => (prev ? { ...prev, status: nextStatus } : null));
-    }
-    // Update apiInquiries local copy
-    setApiInquiries((prev) => prev.map((i) => i.id === id ? { ...i, status: nextStatus } : i));
   };
 
   return (
     <div className="space-y-6">
+      {(error || actionError) && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error || actionError}</span>
+        </div>
+      )}
+      {loading && (
+        <div className="p-4 rounded-xl bg-white border border-slate-200 text-xs text-slate-500">
+          Loading received leads...
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">

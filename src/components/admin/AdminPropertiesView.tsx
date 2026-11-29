@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { ConfirmModal } from '../common/ConfirmModal';
@@ -13,97 +12,95 @@ import {
   ShieldCheck, 
   AlertTriangle,
   Search,
-  ExternalLink
+  ExternalLink,
+  AlertCircle
 } from 'lucide-react';
 import { Property, PropertyStatus } from '../../types/models';
-import { adminPropertiesService, tokenStorage } from '../../api';
+import { adminPropertiesService, tokenStorage, ApiError } from '../../api';
 
 interface AdminPropertiesViewProps {
   onNavigateRoute: (route: string) => void;
 }
 
 export const AdminPropertiesView: React.FC<AdminPropertiesViewProps> = ({ onNavigateRoute }) => {
-  const { state, store } = usePlatformStore();
   const [filter, setFilter] = useState<'PENDING' | 'ACTIVE' | 'REJECTED' | 'ALL'>('PENDING');
   const [searchQuery, setSearchQuery] = useState('');
   const [propertyToReject, setPropertyToReject] = useState<Property | null>(null);
   const [apiProperties, setApiProperties] = useState<Property[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchAdminProperties = React.useCallback(async () => {
-    if (tokenStorage.getAccess()) {
-      setIsLoading(true);
-      try {
-        const statusParam = filter === 'ALL' ? undefined : filter;
-        const res = await adminPropertiesService.list({
-          status: statusParam,
-          search: searchQuery.trim() || undefined,
-        });
-        if (res && Array.isArray(res.data)) {
-          const mapped: Property[] = res.data.map((p) => ({
-            id: p.id,
-            user_id: p.owner_id || 1,
-            agent_id: p.agent_id || undefined,
-            builder_id: p.builder_id || undefined,
-            title: p.title,
-            slug: p.slug || `property-${p.id}`,
-            description: p.description || '',
-            property_type: (p.property_type?.toLowerCase() as any) || 'apartment',
-            listing_type: (p.listing_type?.toLowerCase() as any) || 'sell',
-            status: (p.status as any) || 'ACTIVE',
-            price: typeof p.price === 'string' ? parseFloat(p.price) || 0 : p.price,
-            price_per_sqft: typeof p.price_per_sqft === 'string' ? parseFloat(p.price_per_sqft) || undefined : p.price_per_sqft || undefined,
-            carpet_area: typeof p.carpet_area === 'string' ? parseFloat(p.carpet_area) || 0 : p.carpet_area || 0,
-            built_up_area: typeof p.built_up_area === 'string' ? parseFloat(p.built_up_area) || undefined : p.built_up_area || undefined,
-            area_unit: (p.area_unit as any) || 'sqft',
-            bedrooms: p.bedrooms || 0,
-            bathrooms: p.bathrooms || 0,
-            balconies: p.balconies || 0,
-            furnishing_status: (p.furnishing_status?.toLowerCase() as any) || 'unfurnished',
-            facing: (p.facing as any) || undefined,
-            floor_number: p.floor_number || undefined,
-            total_floors: p.total_floors || undefined,
-            parking_spaces: p.parking_spaces || undefined,
-            construction_status: (p.construction_status as any) || 'ready_to_move',
-            possession_date: p.possession_date || undefined,
-            property_age: p.property_age || undefined,
-            city_name: p.city?.name || 'Gurugram',
-            locality_name: p.locality?.name || p.landmark || 'Sector 57',
-            address: p.address || undefined,
-            pincode: p.pincode || undefined,
-            latitude: p.latitude || undefined,
-            longitude: p.longitude || undefined,
-            cover_image: p.media && p.media.length > 0 ? p.media[0].url : 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=600&q=80',
-            images: p.media?.map(m => m.url) || [],
-            amenity_ids: [],
-            rera_number: p.rera_number || undefined,
-            ownership_type: (p.ownership_type as any) || 'freehold',
-            is_price_negotiable: p.is_price_negotiable,
-            is_verified: p.is_verified,
-            is_featured: p.is_featured,
-            is_premium: p.is_premium,
-            is_active: p.is_active,
-            gallery_images: p.media?.map(m => m.url) || [],
-            created_at: p.created_at,
-            updated_at: p.updated_at,
-          }));
-          setApiProperties(mapped);
-        }
-      } catch (err) {
-        console.error('Failed to fetch admin properties:', err);
-      } finally {
-        setIsLoading(false);
+    if (!tokenStorage.getAccess()) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const res = await adminPropertiesService.list({
+        search: searchQuery.trim() || undefined,
+        page_size: 100,
+      });
+      if (res && Array.isArray(res.data)) {
+        const mapped: Property[] = res.data.map((p) => ({
+          id: p.id,
+          user_id: p.owner_id || 1,
+          agent_id: p.agent_id || undefined,
+          builder_id: p.builder_id || undefined,
+          title: p.title,
+          slug: p.slug || `property-${p.id}`,
+          description: p.description || '',
+          property_type: (p.property_type?.toLowerCase() as any) || 'apartment',
+          listing_type: (p.listing_type?.toLowerCase() as any) || 'sell',
+          status: (p.status as PropertyStatus) || 'ACTIVE',
+          price: typeof p.price === 'string' ? parseFloat(p.price) || 0 : p.price,
+          price_per_sqft: typeof p.price_per_sqft === 'string' ? parseFloat(p.price_per_sqft) || undefined : p.price_per_sqft || undefined,
+          carpet_area: typeof p.carpet_area === 'string' ? parseFloat(p.carpet_area) || 0 : p.carpet_area || 0,
+          built_up_area: typeof p.built_up_area === 'string' ? parseFloat(p.built_up_area) || undefined : p.built_up_area || undefined,
+          area_unit: (p.area_unit as any) || 'sqft',
+          bedrooms: p.bedrooms || 0,
+          bathrooms: p.bathrooms || 0,
+          balconies: p.balconies || 0,
+          furnishing_status: (p.furnishing_status?.toLowerCase() as any) || 'unfurnished',
+          facing: (p.facing as any) || undefined,
+          floor_number: p.floor_number || undefined,
+          total_floors: p.total_floors || undefined,
+          parking_spaces: p.parking_spaces || undefined,
+          construction_status: (p.construction_status as any) || 'ready_to_move',
+          possession_date: p.possession_date || undefined,
+          property_age: p.property_age || undefined,
+          city_name: p.city?.name || 'India',
+          locality_name: p.locality?.name || p.landmark || 'Local Market',
+          address: p.address || undefined,
+          pincode: p.pincode || undefined,
+          latitude: p.latitude || undefined,
+          longitude: p.longitude || undefined,
+          cover_image: p.media && p.media.length > 0 ? p.media[0].url : 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=600&q=80',
+          images: p.media?.map(m => m.url) || [],
+          amenity_ids: [],
+          rera_number: p.rera_number || undefined,
+          ownership_type: (p.ownership_type as any) || 'freehold',
+          is_price_negotiable: p.is_price_negotiable,
+          is_verified: p.is_verified,
+          is_featured: p.is_featured,
+          is_premium: p.is_premium,
+          is_active: p.is_active,
+          gallery_images: p.media?.map(m => m.url) || [],
+          created_at: p.created_at,
+          updated_at: p.updated_at,
+        }));
+        setApiProperties(mapped);
       }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to load properties queue.');
+    } finally {
+      setIsLoading(false);
     }
-  }, [filter, searchQuery]);
+  }, [searchQuery]);
 
   React.useEffect(() => {
     fetchAdminProperties();
   }, [fetchAdminProperties]);
 
-  const sourceProperties = apiProperties.length > 0 ? apiProperties : state.properties;
-
-  const filteredProperties = sourceProperties.filter((p) => {
+  const filteredProperties = apiProperties.filter((p) => {
     const matchesSearch =
       p.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.locality_name.toLowerCase().includes(searchQuery.toLowerCase());
@@ -116,34 +113,41 @@ export const AdminPropertiesView: React.FC<AdminPropertiesViewProps> = ({ onNavi
   });
 
   const handleApprove = async (property: Property) => {
-    if (tokenStorage.getAccess()) {
-      try {
-        await adminPropertiesService.approve(property.id);
-        fetchAdminProperties();
-      } catch (err) {
-        console.error('Failed to approve property via admin API:', err);
-      }
+    setError(null);
+    try {
+      await adminPropertiesService.approve(property.id);
+      await fetchAdminProperties();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to approve property.');
     }
-    store.approveProperty(property.id);
   };
 
   const handleRejectConfirm = async (reason?: string) => {
-    if (propertyToReject) {
-      if (tokenStorage.getAccess()) {
-        try {
-          await adminPropertiesService.reject(propertyToReject.id, { reason: reason || 'Listing guidelines violation' });
-          fetchAdminProperties();
-        } catch (err) {
-          console.error('Failed to reject property via admin API:', err);
-        }
-      }
-      store.rejectProperty(propertyToReject.id, reason || 'Listing guidelines violation');
+    if (!propertyToReject) return;
+    setError(null);
+    try {
+      await adminPropertiesService.reject(propertyToReject.id, { reason: reason || 'Listing guidelines violation' });
+      await fetchAdminProperties();
+      setPropertyToReject(null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to reject property.');
       setPropertyToReject(null);
     }
   };
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+      {isLoading && (
+        <div className="p-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-500">
+          Loading moderation queue...
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
@@ -158,10 +162,10 @@ export const AdminPropertiesView: React.FC<AdminPropertiesViewProps> = ({ onNavi
         {/* Filter Tabs */}
         <div className="flex items-center gap-1.5 overflow-x-auto text-xs font-semibold">
           {[
-            { id: 'PENDING', label: 'Pending Review', count: state.properties.filter(p => p.status === 'PENDING_VERIFICATION' || p.status === 'PENDING_APPROVAL').length },
-            { id: 'ACTIVE', label: 'Live Marketplace', count: state.properties.filter(p => p.status === 'ACTIVE' || p.status === 'PUBLISHED').length },
-            { id: 'REJECTED', label: 'Rejected', count: state.properties.filter(p => p.status === 'REJECTED').length },
-            { id: 'ALL', label: 'All Listings', count: state.properties.length },
+            { id: 'PENDING', label: 'Pending Review', count: apiProperties.filter(p => p.status === 'PENDING_VERIFICATION' || p.status === 'PENDING_APPROVAL' || p.status === 'DRAFT').length },
+            { id: 'ACTIVE', label: 'Live Marketplace', count: apiProperties.filter(p => p.status === 'ACTIVE' || p.status === 'PUBLISHED' || p.status === 'APPROVED').length },
+            { id: 'REJECTED', label: 'Rejected', count: apiProperties.filter(p => p.status === 'REJECTED').length },
+            { id: 'ALL', label: 'All Listings', count: apiProperties.length },
           ].map((tab) => (
             <button
               key={tab.id}

@@ -44,10 +44,16 @@ export const tokenStorage = {
 };
 
 // ---------------------------------------------------------------------------
-// Base URL
+// Base URL (centralized from VITE_API_BASE_URL env variable)
 // ---------------------------------------------------------------------------
 
-const BASE_URL = 'https://99-hectare-backend.vercel.app';
+const rawBaseUrl =
+  import.meta.env.VITE_API_BASE_URL ||
+  import.meta.env.VITE_API_URL ||
+  'http://200.141.14.212:8000';
+
+export const API_BASE_URL = String(rawBaseUrl).replace(/\/+$/, '');
+const BASE_URL = API_BASE_URL;
 
 // ---------------------------------------------------------------------------
 // Internal helpers
@@ -134,14 +140,25 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     if (token) headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const res = await fetch(url(path, params as Record<string, unknown>), {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(url(path, params as Record<string, unknown>), {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, 'Network error: unable to connect to the server. Please check your internet connection.');
+  }
 
-  // ----- 401: attempt token refresh once ---------------------------------
-  if (res.status === 401 && !_isRetry) {
+  // ----- 401: attempt token refresh once (only for non-public / non-auth-login calls) ----
+  const isAuthCredentialEndpoint =
+    path.includes('/auth/login') ||
+    path.includes('/auth/register') ||
+    path.includes('/auth/refresh') ||
+    path.includes('/auth/otp/');
+
+  if (res.status === 401 && !_isRetry && !options.public && !isAuthCredentialEndpoint) {
     try {
       const newToken = await refreshAccessToken();
       headers['Authorization'] = `Bearer ${newToken}`;
@@ -153,6 +170,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       return parseResponse<T>(retryRes);
     } catch {
       tokenStorage.clear();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('99h:session-expired'));
+      }
       throw new ApiError(401, 'Session expired. Please log in again.');
     }
   }

@@ -28,6 +28,7 @@ interface FeaturedPropertiesProps {
   filterState: FilterState;
   onResetFilters: () => void;
   onViewAllClick: () => void;
+  isLoading?: boolean;
 }
 
 export const FeaturedProperties: React.FC<FeaturedPropertiesProps> = ({
@@ -38,6 +39,7 @@ export const FeaturedProperties: React.FC<FeaturedPropertiesProps> = ({
   filterState,
   onResetFilters,
   onViewAllClick,
+  isLoading = false,
 }) => {
   const { userLocation } = useUserLocation();
 
@@ -112,8 +114,17 @@ export const FeaturedProperties: React.FC<FeaturedPropertiesProps> = ({
           </button>
         </div>
 
+        {/* Loading state */}
+        {isLoading && properties.length === 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="bg-white rounded-xl overflow-hidden border border-slate-200/80 h-80 animate-pulse" />
+            ))}
+          </div>
+        )}
+
         {/* Empty state if filter has no properties */}
-        {properties.length === 0 && (
+        {!isLoading && properties.length === 0 && (
           <div className="bg-white rounded-2xl p-10 text-center border border-slate-200">
             <ShieldAlert className="w-12 h-12 text-slate-400 mx-auto mb-3" />
             <h3 className="text-lg font-bold text-slate-800">No properties matched your criteria</h3>

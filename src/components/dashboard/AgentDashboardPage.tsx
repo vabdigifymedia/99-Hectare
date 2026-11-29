@@ -11,13 +11,17 @@ interface AgentDashboardPageProps {
 }
 
 export const AgentDashboardPage: React.FC<AgentDashboardPageProps> = ({
+  currentUser,
   onNavigateRoute,
+  onLogout,
   section = 'overview',
 }) => {
   return (
     <AgentPortalLayout
+      currentUser={currentUser}
       currentSection={section}
       onNavigateRoute={onNavigateRoute}
+      onLogout={onLogout}
       onSwitchPortal={(portal) => {
         if (portal === 'USER') onNavigateRoute('/dashboard');
         else if (portal === 'ADMIN') onNavigateRoute('/admin/dashboard');

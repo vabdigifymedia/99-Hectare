@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
+import React, { useRef, useState } from 'react';
 import { 
   Upload, 
   FileSpreadsheet, 
@@ -9,9 +8,10 @@ import {
   Download, 
   Layers, 
   Sparkles,
-  HelpCircle
+  HelpCircle,
+  AlertCircle
 } from 'lucide-react';
-import { agentsService, tokenStorage } from '../../api';
+import { agentsService, tokenStorage, ApiError, PropertyCreate } from '../../api';
 
 interface AgentBulkUploadModalProps {
   isOpen: boolean;
@@ -24,10 +24,12 @@ export const AgentBulkUploadModal: React.FC<AgentBulkUploadModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const { store } = usePlatformStore();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [fileSelected, setFileSelected] = useState<string | null>(null);
   const [isValidating, setIsValidating] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [validPayloads, setValidPayloads] = useState<PropertyCreate[]>([]);
   const [validationResults, setValidationResults] = useState<{
     validCount: number;
     errorCount: number;
@@ -43,135 +45,117 @@ export const AgentBulkUploadModal: React.FC<AgentBulkUploadModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleSimulateFileSelect = () => {
-    setFileSelected('luxury_listings_batch_sept_2024.csv');
-    setIsValidating(true);
+  const parseCsvText = (csvText: string, fileName: string) => {
+    const lines = csvText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length < 2) {
+      setImportError('CSV file must include a header row and at least one property row.');
+      return;
+    }
+    const headers = lines[0].split(',').map((h) => h.trim().replace(/^"|"$/g, '').toLowerCase());
+    const idx = (key: string) => headers.indexOf(key);
 
-    setTimeout(() => {
-      setIsValidating(false);
-      setValidationResults({
-        validCount: 3,
-        errorCount: 1,
-        previewRows: [
-          {
-            title: '4 BHK Duplex Penthouse, The Camellias',
-            price: '₹38.5 Cr',
-            property_type: 'APARTMENT',
-            locality: 'Golf Course Road, Gurugram',
-            status: 'VALID',
-          },
-          {
-            title: 'Bespoke Contemporary Villa, Sector 42',
-            price: '₹22.0 Cr',
-            property_type: 'VILLA',
-            locality: 'Sector 42, Gurugram',
-            status: 'VALID',
-          },
-          {
-            title: 'Grade-A Commercial Office Floor, Horizon Center',
-            price: '₹14.2 Cr',
-            property_type: 'COMMERCIAL',
-            locality: 'DLF Phase 5, Gurugram',
-            status: 'VALID',
-          },
-          {
-            title: 'Plot 42B (Missing Price field)',
-            price: '₹0 (Invalid)',
-            property_type: 'PLOT',
-            locality: 'Sohna Road',
-            status: 'ERROR',
-            errorMsg: 'Price must be greater than 0',
-          },
-        ],
-      });
-    }, 600);
-  };
+    const parsedPayloads: PropertyCreate[] = [];
+    const previewRows: Array<{
+      title: string;
+      price: string;
+      property_type: string;
+      locality: string;
+      status: 'VALID' | 'ERROR';
+      errorMsg?: string;
+    }> = [];
 
-  const handleExecuteImport = async () => {
-    setIsImporting(true);
+    for (let i = 1; i < lines.length; i++) {
+      const cols = lines[i].match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g)?.map((c) => c.replace(/^"|"$/g, '').trim())
+        || lines[i].split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
 
-    if (tokenStorage.getAccess()) {
-      try {
-        await agentsService.bulkCreateProperties({
-          properties: [
-            {
-              title: '4 BHK Duplex Penthouse, The Camellias',
-              property_type: 'apartment',
-              listing_type: 'sell',
-              price: 385000000,
-              carpet_area: 5500,
-              bedrooms: 4,
-              bathrooms: 5,
-            },
-            {
-              title: 'Bespoke Contemporary Villa, Sector 42',
-              property_type: 'villa',
-              listing_type: 'sell',
-              price: 220000000,
-              carpet_area: 6200,
-              bedrooms: 5,
-              bathrooms: 6,
-            },
-            {
-              title: 'Grade-A Commercial Office Floor, Horizon Center',
-              property_type: 'commercial',
-              listing_type: 'sell',
-              price: 142000000,
-              carpet_area: 4800,
-            },
-          ],
+      const title = cols[idx('title')] || '';
+      const propertyType = (cols[idx('property_type')] || 'apartment').toLowerCase();
+      const rawListing = (cols[idx('listing_type')] || 'SALE').toUpperCase();
+      const listingType = rawListing === 'SELL' ? 'SALE' : rawListing;
+      const price = Number(cols[idx('price')] || 0);
+      const carpetArea = Number(cols[idx('carpet_area')] || 0) || undefined;
+      const bedrooms = Number(cols[idx('bedrooms')] || 0) || undefined;
+      const bathrooms = Number(cols[idx('bathrooms')] || 0) || undefined;
+      const locality = cols[idx('locality_name')] || cols[idx('address')] || 'India';
+      const address = cols[idx('address')] || undefined;
+      const reraNumber = cols[idx('rera_number')] || undefined;
+
+      if (!title || price <= 0) {
+        previewRows.push({
+          title: title || `Row ${i + 1}`,
+          price: `₹${price.toLocaleString('en-IN')}`,
+          property_type: propertyType.toUpperCase(),
+          locality,
+          status: 'ERROR',
+          errorMsg: !title ? 'Missing title' : 'Price must be greater than 0',
         });
-      } catch (err) {
-        console.error('Failed to create bulk properties via API:', err);
+      } else {
+        previewRows.push({
+          title,
+          price: price >= 10000000 ? `₹${(price / 10000000).toFixed(2)} Cr` : `₹${(price / 100000).toFixed(1)} Lakh`,
+          property_type: propertyType.toUpperCase(),
+          locality,
+          status: 'VALID',
+        });
+        parsedPayloads.push({
+          title,
+          property_type: propertyType,
+          listing_type: listingType,
+          price,
+          carpet_area: carpetArea,
+          bedrooms,
+          bathrooms,
+          address,
+          rera_number: reraNumber,
+        });
       }
     }
 
-    // Add the 3 valid listings into platformStore
-    store.addProperty({
-      title: '4 BHK Duplex Penthouse, The Camellias',
-      price: 385000000,
-      property_type: 'apartment',
-      listing_type: 'sell',
-      city_name: 'Gurugram',
-      locality_name: 'Golf Course Road',
-      bedrooms: 4,
-      bathrooms: 5,
-      carpet_area: 5500,
-      area_unit: 'SQFT',
-      cover_image: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80',
+    setFileSelected(fileName);
+    setValidPayloads(parsedPayloads);
+    setValidationResults({
+      validCount: previewRows.filter((r) => r.status === 'VALID').length,
+      errorCount: previewRows.filter((r) => r.status === 'ERROR').length,
+      previewRows,
     });
+  };
 
-    store.addProperty({
-      title: 'Bespoke Contemporary Villa, Sector 42',
-      price: 220000000,
-      property_type: 'villa',
-      listing_type: 'sell',
-      city_name: 'Gurugram',
-      locality_name: 'Sector 42',
-      bedrooms: 5,
-      bathrooms: 6,
-      carpet_area: 6200,
-      area_unit: 'SQFT',
-      cover_image: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80',
-    });
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportError(null);
+    setIsValidating(true);
+    try {
+      const text = await file.text();
+      parseCsvText(text, file.name);
+    } catch {
+      setImportError('Unable to read the selected CSV file.');
+    } finally {
+      setIsValidating(false);
+    }
+  };
 
-    store.addProperty({
-      title: 'Grade-A Commercial Office Floor, Horizon Center',
-      price: 142000000,
-      property_type: 'commercial',
-      listing_type: 'sell',
-      city_name: 'Gurugram',
-      locality_name: 'DLF Phase 5',
-      carpet_area: 4800,
-      area_unit: 'SQFT',
-      cover_image: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=80',
-    });
+  const handleExecuteImport = async () => {
+    setImportError(null);
+    if (!tokenStorage.getAccess()) {
+      setImportError('Please sign in as an agent before importing properties.');
+      return;
+    }
+    if (validPayloads.length === 0) {
+      setImportError('No valid listings found to import.');
+      return;
+    }
 
-    setTimeout(() => {
-      setIsImporting(false);
+    setIsImporting(true);
+    try {
+      await agentsService.bulkCreateProperties({ properties: validPayloads });
       onSuccess();
       onClose();
-    }, 700);
+    } catch (err) {
+      setImportError(err instanceof ApiError ? err.message : 'Bulk property upload failed.');
+    } finally {
+      setIsImporting(false);
+    }
   };
 
   const downloadSampleCsv = () => {
@@ -231,16 +215,30 @@ export const AgentBulkUploadModal: React.FC<AgentBulkUploadModalProps> = ({
           </div>
 
           {/* Upload Dropzone */}
+          {importError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{importError}</span>
+            </div>
+          )}
+
           {!validationResults ? (
             <div
-              onClick={handleSimulateFileSelect}
+              onClick={() => fileInputRef.current?.click()}
               className="p-8 border-2 border-dashed border-blue-300 bg-blue-50/20 hover:bg-blue-50/50 rounded-2xl text-center cursor-pointer transition"
             >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".csv,text/csv"
+                onChange={handleFileChange}
+                className="hidden"
+              />
               <Upload className="w-8 h-8 text-blue-600 mx-auto mb-2 animate-bounce" />
               <p className="text-sm font-bold text-slate-900">
-                {fileSelected ? fileSelected : 'Click to select CSV/Excel spreadsheet or drag & drop'}
+                {fileSelected ? fileSelected : 'Click to select CSV spreadsheet'}
               </p>
-              <p className="text-xs text-slate-500 mt-1">Supports .CSV, .XLSX up to 25MB (max 5,000 listings per file)</p>
+              <p className="text-xs text-slate-500 mt-1">Supports .CSV files (download sample template above)</p>
 
               {isValidating && (
                 <div className="mt-4 text-xs font-semibold text-blue-600">
@@ -318,7 +316,7 @@ export const AgentBulkUploadModal: React.FC<AgentBulkUploadModalProps> = ({
               className="px-5 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition flex items-center gap-1.5"
             >
               {isImporting ? (
-                <span>Importing to Store...</span>
+                <span>Importing to Backend...</span>
               ) : (
                 <>
                   <CheckCircle2 className="w-4 h-4" />

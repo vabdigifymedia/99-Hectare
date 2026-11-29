@@ -5,85 +5,54 @@ import { EmptyState } from '../common/EmptyState';
 import { Heart, MapPin, Bed, Maximize2, Share2, ExternalLink, Trash2 } from 'lucide-react';
 
 import { Property } from '../../types/models';
-import { favoritesService, tokenStorage } from '../../api';
+import { favoritesService, tokenStorage, ApiError } from '../../api';
+import { mapPropertyResponseToModel } from '../../utils/propertyAdapter';
 
 interface UserFavouritesViewProps {
   onNavigateRoute: (route: string) => void;
+  onExploreProperties?: () => void;
 }
 
 export const UserFavouritesView: React.FC<UserFavouritesViewProps> = ({ onNavigateRoute }) => {
-  const { state, store } = usePlatformStore();
-  const currentUserId = state.currentUser?.id || 1;
+  const { store } = usePlatformStore();
   const [apiFavorites, setApiFavorites] = React.useState<Property[]>([]);
+  const [isLoading, setIsLoading] = React.useState(true);
+  const [error, setError] = React.useState('');
 
   const fetchFavorites = React.useCallback(() => {
-    if (tokenStorage.getAccess()) {
-      favoritesService
-        .list()
-        .then((res) => {
-          if (res && Array.isArray(res.data)) {
-            const mapped: Property[] = res.data.map((p) => ({
-              id: p.id,
-              user_id: p.owner_id || 1,
-              title: p.title,
-              slug: p.slug || `property-${p.id}`,
-              description: p.description || '',
-              property_type: (p.property_type?.toLowerCase() as any) || 'apartment',
-              listing_type: (p.listing_type?.toLowerCase() as any) || 'sell',
-              status: (p.status as any) || 'ACTIVE',
-              price: typeof p.price === 'string' ? parseFloat(p.price) || 0 : p.price,
-              price_per_sqft: typeof p.price_per_sqft === 'string' ? parseFloat(p.price_per_sqft) || undefined : p.price_per_sqft || undefined,
-              carpet_area: typeof p.carpet_area === 'string' ? parseFloat(p.carpet_area) || 0 : p.carpet_area || 0,
-              area_unit: (p.area_unit as any) || 'sqft',
-              bedrooms: p.bedrooms || 0,
-              bathrooms: p.bathrooms || 0,
-              balconies: p.balconies || 0,
-              furnishing_status: (p.furnishing_status?.toLowerCase() as any) || 'unfurnished',
-              facing: (p.facing as any) || undefined,
-              construction_status: (p.construction_status as any) || 'ready_to_move',
-              city_name: p.city?.name || 'Gurugram',
-              locality_name: p.locality?.name || p.landmark || 'Sector 57',
-              cover_image: p.media && p.media.length > 0 ? p.media[0].url : 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=600&q=80',
-              images: p.media?.map(m => m.url) || [],
-              amenity_ids: [],
-              is_price_negotiable: p.is_price_negotiable,
-              is_verified: p.is_verified,
-              is_featured: p.is_featured,
-              is_premium: p.is_premium,
-              is_active: p.is_active,
-              gallery_images: p.media?.map(m => m.url) || [],
-              created_at: p.created_at,
-              updated_at: p.updated_at,
-            }));
-            setApiFavorites(mapped);
-          }
-        })
-        .catch(() => {});
+    if (!tokenStorage.getAccess()) {
+      setIsLoading(false);
+      return;
     }
+    setIsLoading(true);
+    setError('');
+    favoritesService
+      .list()
+      .then((res) => {
+        if (res && Array.isArray(res.data)) {
+          setApiFavorites(res.data.map(mapPropertyResponseToModel));
+        }
+      })
+      .catch((err) => {
+        setError(err instanceof ApiError ? err.message : 'Unable to load saved favourites.');
+      })
+      .finally(() => setIsLoading(false));
   }, []);
 
   React.useEffect(() => {
     fetchFavorites();
   }, [fetchFavorites]);
 
-  const favoritePropertyIds = state.favorites
-    .filter((f) => f.user_id === currentUserId)
-    .map((f) => f.property_id);
-
-  const storeFavoritedProperties = state.properties.filter((p) => favoritePropertyIds.includes(p.id));
-  const favoritedProperties = apiFavorites.length > 0 ? apiFavorites : storeFavoritedProperties;
+  const favoritedProperties = apiFavorites;
 
   const handleRemoveFavorite = async (propertyId: number) => {
-    if (tokenStorage.getAccess()) {
-      try {
-        await favoritesService.delete(propertyId);
-        fetchFavorites();
-      } catch (err) {
-        console.error('Failed to remove favorite via API:', err);
-      }
+    try {
+      await favoritesService.delete(propertyId);
+      store.toggleFavorite(propertyId);
+      setApiFavorites((prev) => prev.filter((p) => p.id !== propertyId));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to remove property from favourites.');
     }
-    store.toggleFavorite(propertyId);
-    setApiFavorites((prev) => prev.filter((p) => p.id !== propertyId));
   };
 
   const handleShare = (slug: string, title: string) => {
@@ -118,7 +87,17 @@ export const UserFavouritesView: React.FC<UserFavouritesViewProps> = ({ onNaviga
         </button>
       </div>
 
-      {favoritedProperties.length === 0 ? (
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+          {error}
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+          Loading saved properties...
+        </div>
+      ) : favoritedProperties.length === 0 ? (
         <EmptyState
           icon={Heart}
           title="No Saved Properties Yet"

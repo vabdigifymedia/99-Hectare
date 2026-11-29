@@ -18,7 +18,8 @@ import {
   Check
 } from 'lucide-react';
 import { Property, PropertyStatus } from '../../types/models';
-import { propertiesService, tokenStorage } from '../../api';
+import { authService, propertiesService, tokenStorage, ApiError } from '../../api';
+import { mapPropertyResponseToModel } from '../../utils/propertyAdapter';
 
 interface UserPropertiesViewProps {
   onNavigateRoute: (route: string) => void;
@@ -29,52 +30,94 @@ export const UserPropertiesView: React.FC<UserPropertiesViewProps> = ({
   onNavigateRoute,
   onOpenNewPropertyWizard,
 }) => {
-  const { state, store } = usePlatformStore();
-  const currentUserId = state.currentUser?.id || 1;
-
-  // Filter properties owned or created by user/agent
-  const userProperties = state.properties.filter(
-    (p) => p.user_id === currentUserId || p.agent_id === currentUserId || p.id <= 6
-  );
+  const { store } = usePlatformStore();
+  const [userProperties, setUserProperties] = useState<Property[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState('');
 
   const [activeTab, setActiveTab] = useState<string>('ALL');
   const [propertyToArchive, setPropertyToArchive] = useState<Property | null>(null);
   const [statusChangeProperty, setStatusChangeProperty] = useState<{ property: Property; status: PropertyStatus } | null>(null);
 
+  const fetchMyProperties = React.useCallback(async () => {
+    if (!tokenStorage.getAccess()) {
+      setIsLoading(false);
+      return;
+    }
+    setIsLoading(true);
+    setError('');
+    try {
+      const meRes = await authService.me();
+      const userId = meRes?.data?.id;
+      if (!userId) {
+        setIsLoading(false);
+        return;
+      }
+      const res = await propertiesService.list({ owner_id: userId, page: 1, page_size: 50 });
+      if (res && Array.isArray(res.data)) {
+        setUserProperties(res.data.map(mapPropertyResponseToModel));
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Unable to load your property listings.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    fetchMyProperties();
+  }, [fetchMyProperties]);
+
   const filteredProperties = userProperties.filter((p) => {
     if (activeTab === 'ALL') return true;
-    if (activeTab === 'ACTIVE') return p.status === 'ACTIVE' || p.status === 'PUBLISHED';
+    if (activeTab === 'ACTIVE') return p.status === 'ACTIVE' || p.status === 'PUBLISHED' || p.status === 'APPROVED';
     if (activeTab === 'PENDING') return p.status === 'PENDING_VERIFICATION' || p.status === 'PENDING_APPROVAL';
     if (activeTab === 'DRAFT') return p.status === 'DRAFT';
     if (activeTab === 'CLOSED') return p.status === 'SOLD' || p.status === 'RENTED';
     return true;
   });
 
-  const handleDuplicate = (prop: Property) => {
-    store.addProperty({
-      ...prop,
-      title: `${prop.title} (Copy)`,
-      status: 'DRAFT',
-    });
-    alert('Listing duplicated as a draft in your properties.');
+  const handleDuplicate = async (prop: Property) => {
+    try {
+      await propertiesService.create({
+        title: `${prop.title} (Copy)`,
+        property_type: prop.property_type,
+        listing_type: prop.listing_type === 'rent' ? 'RENT' : 'SALE',
+        price: prop.price,
+        carpet_area: prop.carpet_area,
+        bedrooms: prop.bedrooms,
+        bathrooms: prop.bathrooms,
+        address: prop.address,
+        status: 'DRAFT',
+      });
+      await fetchMyProperties();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to duplicate listing.');
+    }
   };
 
-  const handleConfirmArchive = () => {
+  const handleConfirmArchive = async () => {
     if (propertyToArchive) {
-      if (tokenStorage.getAccessToken()) {
-        propertiesService.update(propertyToArchive.id, { status: 'ARCHIVED' }).catch(() => {});
+      try {
+        await propertiesService.remove(propertyToArchive.id);
+        store.updatePropertyStatus(propertyToArchive.id, 'ARCHIVED');
+        await fetchMyProperties();
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : 'Failed to delete/archive listing.');
       }
-      store.updatePropertyStatus(propertyToArchive.id, 'ARCHIVED');
       setPropertyToArchive(null);
     }
   };
 
-  const handleConfirmStatusChange = () => {
+  const handleConfirmStatusChange = async () => {
     if (statusChangeProperty) {
-      if (tokenStorage.getAccessToken()) {
-        propertiesService.update(statusChangeProperty.property.id, { status: statusChangeProperty.status }).catch(() => {});
+      try {
+        await propertiesService.update(statusChangeProperty.property.id, { status: statusChangeProperty.status });
+        store.updatePropertyStatus(statusChangeProperty.property.id, statusChangeProperty.status);
+        await fetchMyProperties();
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : 'Failed to update listing status.');
       }
-      store.updatePropertyStatus(statusChangeProperty.property.id, statusChangeProperty.status);
       setStatusChangeProperty(null);
     }
   };
@@ -127,7 +170,17 @@ export const UserPropertiesView: React.FC<UserPropertiesViewProps> = ({
         ))}
       </div>
 
-      {filteredProperties.length === 0 ? (
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+          {error}
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+          Loading your properties...
+        </div>
+      ) : filteredProperties.length === 0 ? (
         <EmptyState
           icon={Building2}
           title="No Properties In This Tab"

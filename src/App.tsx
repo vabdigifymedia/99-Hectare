@@ -17,8 +17,7 @@ import { GuideModal } from './components/GuideModal';
 import { AuthModal } from './components/AuthModal';
 import { AboutModal } from './components/AboutModal';
 
-import { FEATURED_PROPERTIES, BUILDER_PROJECTS } from './data/properties';
-import { Property, BuilderProject, FilterState, PropertyMode } from './types';
+import { Property, BuilderProject, FilterState, PropertyMode, AuthUser } from './types';
 import { Check, Info } from 'lucide-react';
 import { useMarketplaceRouter } from './hooks/useMarketplaceRouter';
 import { MarketplaceListingPage } from './components/marketplace/MarketplaceListingPage';
@@ -34,16 +33,30 @@ import { UserDashboardPage } from './components/dashboard/UserDashboardPage';
 import { AgentDashboardPage } from './components/dashboard/AgentDashboardPage';
 import { AdminDashboardPage } from './components/dashboard/AdminDashboardPage';
 import { InsightsMainPage } from './components/insights/InsightsMainPage';
-import { MARKETPLACE_PROPERTIES } from './data/marketplaceData';
 import { MarketplaceProperty, MarketplaceProject } from './types/marketplace';
-import { authService, tokenStorage } from './api';
+import {
+  authService,
+  tokenStorage,
+  propertiesService,
+  projectsService,
+  buildersService,
+  locationsService,
+  favoritesService,
+  ApiError,
+} from './api';
+import {
+  mapPropertyResponseToHomeProperty,
+  mapProjectResponseToHomeProject,
+} from './utils/propertyAdapter';
 import { useUserLocation } from './hooks/useUserLocation';
 
 export default function App() {
   const { userLocation, setManualLocation } = useUserLocation();
 
-  // --- Persistent & Local States ---
-  const [properties, setProperties] = useState<Property[]>(FEATURED_PROPERTIES);
+  // --- Persistent & Backend States ---
+  const [properties, setProperties] = useState<Property[]>([]);
+  const [homeProjects, setHomeProjects] = useState<BuilderProject[]>([]);
+  const [isHomeLoading, setIsHomeLoading] = useState<boolean>(true);
 
   const [savedPropertyIds, setSavedPropertyIds] = useState<string[]>(() => {
     try {
@@ -63,7 +76,7 @@ export default function App() {
     }
   });
 
-  const [currentUser, setCurrentUser] = useState<{ name: string; email: string; phone?: string } | null>(() => {
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => {
     try {
       const saved = localStorage.getItem('99h_user');
       return saved ? JSON.parse(saved) : null;
@@ -135,7 +148,52 @@ export default function App() {
     }
   }, [currentUser]);
 
-  // Sync session with backend on initial load if token exists
+  // Load Home properties & projects from backend API
+  useEffect(() => {
+    let active = true;
+    setIsHomeLoading(true);
+    Promise.all([
+      propertiesService.list({ page: 1, page_size: 20 }),
+      projectsService.list({ page: 1, page_size: 8 }),
+      buildersService.list({ page: 1, page_size: 30 }).catch(() => null),
+      locationsService.listCities().catch(() => null),
+      locationsService.listLocalities().catch(() => null),
+    ])
+      .then(([propsRes, projRes, buildersRes, citiesRes, locRes]) => {
+        if (!active) return;
+        if (propsRes?.data) {
+          setProperties(propsRes.data.map(mapPropertyResponseToHomeProperty));
+        }
+        if (projRes?.data) {
+          const citiesMap = citiesRes?.data ? new Map(citiesRes.data.map((c) => [c.id, c])) : new Map();
+          const localitiesMap = locRes?.data ? new Map(locRes.data.map((l) => [l.id, l])) : new Map();
+          const buildersMap = buildersRes?.data ? new Map(buildersRes.data.map((b) => [b.id, b])) : new Map();
+          setHomeProjects(
+            projRes.data.map((p) =>
+              mapProjectResponseToHomeProject(p, {
+                cities: citiesMap,
+                localities: localitiesMap,
+                builders: buildersMap,
+              })
+            )
+          );
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          showToast(err instanceof ApiError ? err.message : 'Unable to fetch listings from backend.');
+        }
+      })
+      .finally(() => {
+        if (active) setIsHomeLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Sync session & favorites with backend on initial load if token exists
   useEffect(() => {
     const token = tokenStorage.getAccess();
     if (token) {
@@ -143,11 +201,23 @@ export default function App() {
         .me()
         .then((res) => {
           if (res?.data) {
+            const rawRole = (res.data.role || 'buyer').toLowerCase();
+            const mappedRole: AuthUser['role'] =
+              rawRole === 'admin' ? 'admin' : rawRole === 'agent' ? 'agent' : 'user';
             setCurrentUser({
               name: res.data.full_name || 'User',
               email: res.data.email,
               phone: res.data.phone || undefined,
+              role: mappedRole,
             });
+            favoritesService
+              .list()
+              .then((favRes) => {
+                if (favRes?.data) {
+                  setSavedPropertyIds(favRes.data.map((p) => String(p.id)));
+                }
+              })
+              .catch(() => {});
           }
         })
         .catch(() => {
@@ -155,7 +225,33 @@ export default function App() {
           setCurrentUser(null);
         });
     }
+
+    const handleSessionExpired = () => {
+      tokenStorage.clear();
+      setCurrentUser(null);
+      showToast('Session expired. Please sign in again.');
+    };
+    window.addEventListener('99h:session-expired', handleSessionExpired);
+    return () => window.removeEventListener('99h:session-expired', handleSessionExpired);
   }, []);
+
+  const syncFavoritesFromBackend = () => {
+    if (!tokenStorage.getAccess()) return;
+    favoritesService
+      .list()
+      .then((favRes) => {
+        if (favRes?.data) {
+          setSavedPropertyIds(favRes.data.map((p) => String(p.id)));
+        }
+      })
+      .catch(() => {});
+  };
+
+  const handleAuthSuccess = (u: AuthUser, msg: string) => {
+    setCurrentUser(u);
+    showToast(msg);
+    syncFavoritesFromBackend();
+  };
 
   const handleLogout = async () => {
     try {
@@ -203,9 +299,24 @@ export default function App() {
     setFilterState(initialFilters);
   };
 
-  const handleToggleSaveProperty = (id: string) => {
+  const handleToggleSaveProperty = async (id: string) => {
+    const exists = savedPropertyIds.includes(id);
+    const numId = Number(id);
+
+    if (tokenStorage.getAccess() && !isNaN(numId) && numId > 0) {
+      try {
+        if (exists) {
+          await favoritesService.delete(numId);
+        } else {
+          await favoritesService.create({ property_id: numId });
+        }
+      } catch (err) {
+        showToast(err instanceof ApiError ? err.message : 'Unable to update saved collection.');
+        return;
+      }
+    }
+
     setSavedPropertyIds((prev) => {
-      const exists = prev.includes(id);
       if (exists) {
         showToast('Property removed from your Saved collection');
         return prev.filter((p) => p !== id);
@@ -437,53 +548,65 @@ export default function App() {
         />
       ) : route === 'login' ? (
         <UserLoginPage
-          onLoginSuccess={(u) => {
-            setCurrentUser(u);
-            showToast(`Welcome back, ${u.name}!`);
-          }}
+          onLoginSuccess={(u) => handleAuthSuccess(u, `Welcome back, ${u.name}!`)}
           onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
         />
       ) : route === 'agent-login' ? (
         <AgentLoginPage
-          onLoginSuccess={(u) => {
-            setCurrentUser(u);
-            showToast(`Welcome back, ${u.name}!`);
-          }}
+          onLoginSuccess={(u) => handleAuthSuccess(u, `Welcome back, ${u.name}!`)}
           onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
         />
       ) : route === 'admin' ? (
         <AdminLoginPage
-          onAdminLoginSuccess={(u) => {
-            setCurrentUser(u);
-            showToast('Admin access authorized.');
-          }}
+          onAdminLoginSuccess={(u) => handleAuthSuccess(u, 'Admin access authorized.')}
           onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
         />
       ) : route === 'dashboard' ? (
-        <UserDashboardPage
-          currentUser={currentUser}
-          savedPropertyIds={savedPropertyIds}
-          onToggleSaveProperty={handleToggleSaveMarketplaceItem}
-          onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
-          onLogout={handleLogout}
-          onOpenListProperty={() => setIsListModalOpen(true)}
-          section={dashboardSection}
-        />
+        tokenStorage.getAccess() ? (
+          <UserDashboardPage
+            currentUser={currentUser}
+            savedPropertyIds={savedPropertyIds}
+            onToggleSaveProperty={handleToggleSaveMarketplaceItem}
+            onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+            onLogout={handleLogout}
+            onOpenListProperty={() => setIsListModalOpen(true)}
+            section={dashboardSection}
+          />
+        ) : (
+          <UserLoginPage
+            onLoginSuccess={(u) => handleAuthSuccess(u, `Welcome back, ${u.name}!`)}
+            onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+          />
+        )
       ) : route === 'agent-dashboard' ? (
-        <AgentDashboardPage
-          currentUser={currentUser}
-          onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
-          onLogout={handleLogout}
-          onOpenListProperty={() => setIsListModalOpen(true)}
-          section={agentSection}
-        />
+        tokenStorage.getAccess() ? (
+          <AgentDashboardPage
+            currentUser={currentUser}
+            onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+            onLogout={handleLogout}
+            onOpenListProperty={() => setIsListModalOpen(true)}
+            section={agentSection}
+          />
+        ) : (
+          <AgentLoginPage
+            onLoginSuccess={(u) => handleAuthSuccess(u, `Welcome back, ${u.name}!`)}
+            onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+          />
+        )
       ) : route === 'admin-dashboard' ? (
-        <AdminDashboardPage
-          currentUser={currentUser}
-          onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
-          onLogout={handleLogout}
-          section={adminSection}
-        />
+        tokenStorage.getAccess() ? (
+          <AdminDashboardPage
+            currentUser={currentUser}
+            onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+            onLogout={handleLogout}
+            section={adminSection}
+          />
+        ) : (
+          <AdminLoginPage
+            onAdminLoginSuccess={(u) => handleAuthSuccess(u, 'Admin access authorized.')}
+            onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+          />
+        )
       ) : route === 'insights' ? (
         <InsightsMainPage
           initialCategory={insightsCategory}
@@ -539,6 +662,7 @@ export default function App() {
           <FeaturedProperties
             properties={filteredProperties}
             savedIds={savedPropertyIds}
+            isLoading={isHomeLoading}
             onToggleSave={handleToggleSaveProperty}
             onSelectProperty={(prop) => {
               if (!prop) return;
@@ -569,15 +693,11 @@ export default function App() {
 
           {/* 5. Premium Projects by Top Builders */}
           <PremiumProjects
-            projects={BUILDER_PROJECTS}
+            projects={homeProjects}
             savedProjectIds={savedProjectIds}
             onToggleSaveProject={handleToggleSaveProject}
             onSelectProject={(proj) => {
-              const slug = proj.id === 'proj-1' ? 'the-camellias-dlf-phase-5' :
-                proj.id === 'proj-2' ? 'godrej-aristocrat-sector-49' :
-                proj.id === 'proj-3' ? 'lodha-altamount-altamount-road' :
-                'sobha-neopolis-panathur';
-              navigateMarketplace(`/projects/${slug}`);
+              navigateMarketplace(`/projects/${proj.id}`);
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onViewAllProjects={() => {
