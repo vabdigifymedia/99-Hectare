@@ -34,6 +34,7 @@ import { AgentDashboardPage } from './components/dashboard/AgentDashboardPage';
 import { AdminDashboardPage } from './components/dashboard/AdminDashboardPage';
 import { InsightsMainPage } from './components/insights/InsightsMainPage';
 import { MarketplaceProperty, MarketplaceProject } from './types/marketplace';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 import {
   authService,
   tokenStorage,
@@ -547,15 +548,19 @@ export default function App() {
           }}
         />
       ) : route === 'login' ? (
-        <UserLoginPage
-          onLoginSuccess={(u) => handleAuthSuccess(u, `Welcome back, ${u.name}!`)}
-          onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
-        />
+        <ErrorBoundary fallbackTitle="User Login Interface Error">
+          <UserLoginPage
+            onLoginSuccess={(u) => handleAuthSuccess(u, `Welcome back, ${u.name}!`)}
+            onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+          />
+        </ErrorBoundary>
       ) : route === 'agent-login' ? (
-        <AgentLoginPage
-          onLoginSuccess={(u) => handleAuthSuccess(u, `Welcome back, ${u.name}!`)}
-          onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
-        />
+        <ErrorBoundary fallbackTitle="Agent Login Interface Error">
+          <AgentLoginPage
+            onLoginSuccess={(u) => handleAuthSuccess(u, `Welcome back, ${u.name}!`)}
+            onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+          />
+        </ErrorBoundary>
       ) : route === 'admin' ? (
         <AdminLoginPage
           onAdminLoginSuccess={(u) => handleAuthSuccess(u, 'Admin access authorized.')}
@@ -579,7 +584,7 @@ export default function App() {
           />
         )
       ) : route === 'agent-dashboard' ? (
-        tokenStorage.getAccess() ? (
+        tokenStorage.getAccess() && tokenStorage.getRole()?.toLowerCase() === 'agent' ? (
           <AgentDashboardPage
             currentUser={currentUser}
             onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
@@ -594,7 +599,7 @@ export default function App() {
           />
         )
       ) : route === 'admin-dashboard' ? (
-        tokenStorage.getAccess() ? (
+        tokenStorage.getAccess() && tokenStorage.getRole()?.toLowerCase() === 'admin' ? (
           <AdminDashboardPage
             currentUser={currentUser}
             onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}

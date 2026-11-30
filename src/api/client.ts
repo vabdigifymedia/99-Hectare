@@ -47,7 +47,7 @@ export const tokenStorage = {
 // Base URL (centralized from VITE_API_BASE_URL, dev/prod separated)
 // ---------------------------------------------------------------------------
 
-const DEV_DEFAULT_BACKEND_ORIGIN = 'http://200.141.14.212:8000';
+const DEV_DEFAULT_BACKEND_ORIGIN = 'http://localhost:8000';
 const PROD_DEFAULT_BACKEND_ORIGIN = 'https://interest-experience-plants-airport.trycloudflare.com';
 
 const envBaseUrl = String(

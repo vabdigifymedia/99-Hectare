@@ -19,9 +19,9 @@ export function parseRouteFromPath(pathname: string): MarketplaceRoute {
   if (clean.startsWith('locations/') || clean === 'locations') return 'location-detail';
   if (clean.startsWith('agents/') || clean === 'agents') return 'agent-detail';
   
-  if (clean === 'login') return 'login';
+  if (clean === 'login' || clean === 'user/login') return 'login';
   if (clean === 'agent/login' || clean === 'agent-login') return 'agent-login';
-  if (clean === 'admin/login') return 'admin';
+  if (clean === 'admin/login' || clean === 'admin' || clean === 'admin-login') return 'admin';
 
   if (clean.startsWith('agent/') || clean.startsWith('agent-') || clean === 'agent') return 'agent-dashboard';
   if (clean.startsWith('admin/') || clean.startsWith('admin-') || clean === 'admin') return 'admin-dashboard';

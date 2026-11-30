@@ -128,6 +128,12 @@ export interface ChangePasswordRequest {
   new_password: string;
 }
 
+export interface GoogleAuthRequest {
+  credential?: string;
+  access_token?: string;
+  role?: string;
+}
+
 export interface SendOTPRequest {
   /** Phone number or email address */
   identifier: string;

@@ -20,6 +20,7 @@ import type {
   ChangePasswordRequest,
   SendOTPRequest,
   VerifyOTPAuthRequest,
+  GoogleAuthRequest,
 } from './types';
 
 export const authService = {
@@ -125,6 +126,18 @@ export const authService = {
    */
   async verifyOtp(data: VerifyOTPAuthRequest): Promise<ApiResponse<TokenResponse>> {
     const res = await http.post<TokenResponse>('/api/v1/auth/otp/verify', data, { public: true });
+    if (res.data?.access_token) {
+      tokenStorage.set(res.data.access_token, res.data.refresh_token, res.data.role);
+    }
+    return res;
+  },
+
+  /**
+   * Google OAuth2 Login / Sign up.
+   * Exchanges Google ID Token (credential) or access_token for backend JWT.
+   */
+  async googleAuth(data: GoogleAuthRequest): Promise<ApiResponse<TokenResponse>> {
+    const res = await http.post<TokenResponse>('/api/v1/auth/google', data, { public: true });
     if (res.data?.access_token) {
       tokenStorage.set(res.data.access_token, res.data.refresh_token, res.data.role);
     }

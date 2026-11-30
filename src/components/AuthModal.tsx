@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, User, Phone, Mail, CheckCircle2, ShieldCheck, AlertCircle } from 'lucide-react';
 import { authService, ApiError } from '../api';
+import { GoogleAuthButton } from './common/GoogleAuthButton';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -315,6 +316,29 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </button>
             </form>
           )}
+
+          {/* Divider and Google Sign-In */}
+          <div className="relative flex items-center justify-center my-4">
+            <div className="border-t border-slate-200 w-full" />
+            <span className="bg-white px-2.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+              Or continue with
+            </span>
+            <div className="border-t border-slate-200 w-full" />
+          </div>
+
+          <GoogleAuthButton
+            role="buyer"
+            onSuccess={(data) => {
+              const u = data.user;
+              onLoginSuccess({
+                name: u?.full_name || 'User',
+                email: u?.email || 'user@99hectares.com',
+                phone: u?.phone || undefined,
+              });
+              onClose();
+            }}
+            onError={(msg) => setError(msg)}
+          />
 
           <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />

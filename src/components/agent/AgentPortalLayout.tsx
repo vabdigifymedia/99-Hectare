@@ -91,7 +91,7 @@ export const AgentPortalLayout: React.FC<AgentPortalLayoutProps> = ({
     return () => { active = false; };
   }, []);
 
-  const agentDisplayName = agent?.user?.full_name || meUser?.full_name || currentUser?.full_name || agent?.agency_name || agent?.company_name || 'Agent';
+  const agentDisplayName = agent?.user?.full_name || meUser?.full_name || currentUser?.name || (currentUser as any)?.full_name || agent?.agency_name || agent?.company_name || 'Agent';
 
   const NAV_ITEMS = [
     { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, path: '/agent/dashboard' },
