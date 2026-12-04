@@ -3,19 +3,24 @@ import { AuthUser } from '../../types';
 import {
   adminPropertiesService,
   adminAgentsService,
+  adminBuildersService,
   adminInquiriesService,
   adminReportsService,
+  amenitiesService,
   authService,
   UserResponse,
 } from '../../api';
 import { AdminOverviewView } from './AdminOverviewView';
 import { AdminPropertiesView } from './AdminPropertiesView';
 import { AdminLeadGatekeeperView } from './AdminLeadGatekeeperView';
+import { AdminInquiriesView } from './AdminInquiriesView';
 import { AdminAgentsView } from './AdminAgentsView';
+import { AdminBuildersView } from './AdminBuildersView';
+import { AdminProjectsView } from './AdminProjectsView';
 import { AdminUsersView } from './AdminUsersView';
 import { AdminReportsView } from './AdminReportsView';
-import { AdminSubscriptionsView } from './AdminSubscriptionsView';
 import { AdminLocationsView } from './AdminLocationsView';
+import { AdminAmenitiesView } from './AdminAmenitiesView';
 import { AdminActionLogsView } from './AdminActionLogsView';
 import { AdminSettingsView } from './AdminSettingsView';
 import { 
@@ -54,7 +59,6 @@ interface AdminPortalLayoutProps {
   currentSection?: string;
   onNavigateRoute: (route: string, params?: Record<string, string>) => void;
   onLogout?: () => void;
-  onSwitchPortal?: (portal: 'USER' | 'AGENT' | 'ADMIN') => void;
 }
 
 export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
@@ -62,60 +66,87 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
   currentSection = 'overview',
   onNavigateRoute,
   onLogout,
-  onSwitchPortal,
 }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false);
   const [meUser, setMeUser] = useState<UserResponse | null>(null);
   const [pendingPropertiesCount, setPendingPropertiesCount] = useState<number | null>(null);
+  const [totalPropertiesCount, setTotalPropertiesCount] = useState<number | null>(null);
   const [pendingAgentsCount, setPendingAgentsCount] = useState<number | null>(null);
+  const [totalBuildersCount, setTotalBuildersCount] = useState<number | null>(null);
+  const [totalInquiriesCount, setTotalInquiriesCount] = useState<number | null>(null);
   const [pendingLeadsCount, setPendingLeadsCount] = useState<number | null>(null);
+  const [totalAmenitiesCount, setTotalAmenitiesCount] = useState<number | null>(null);
   const [openReportsCount, setOpenReportsCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (currentSection === 'subscriptions' || currentSection === 'payments') {
+      onNavigateRoute('/admin/dashboard');
+    }
+  }, [currentSection, onNavigateRoute]);
 
   useEffect(() => {
     let active = true;
     const loadCounts = async () => {
-      const [meRes, propRes, agRes, inqRes, repRes] = await Promise.allSettled([
+      const [meRes, propAllRes, agRes, bldRes, inqAllRes, repRes, amRes] = await Promise.allSettled([
         authService.me(),
-        adminPropertiesService.list({ status: 'PENDING_VERIFICATION', page: 1, page_size: 1 }),
+        adminPropertiesService.listAll(),
         adminAgentsService.list({ verification_status: 'PENDING', page: 1, page_size: 1 }),
-        adminInquiriesService.list({ is_admin_approved: false, page: 1, page_size: 1 }),
+        adminBuildersService.listAll(),
+        adminInquiriesService.listAll(),
         adminReportsService.list({ status: 'OPEN', page: 1, page_size: 1 }),
+        amenitiesService.list(),
       ]);
       if (!active) return;
       if (meRes.status === 'fulfilled' && meRes.value.data) setMeUser(meRes.value.data);
-      if (propRes.status === 'fulfilled') setPendingPropertiesCount(propRes.value.total ?? propRes.value.data?.length ?? 0);
+      if (propAllRes.status === 'fulfilled') {
+        const allProps = propAllRes.value;
+        setTotalPropertiesCount(allProps.length);
+        setPendingPropertiesCount(
+          allProps.filter((p) =>
+            ['PENDING', 'PENDING_VERIFICATION', 'PENDING_APPROVAL', 'UNDER_REVIEW', 'DRAFT'].includes(
+              (p.status || '').toUpperCase()
+            )
+          ).length
+        );
+      }
       if (agRes.status === 'fulfilled') setPendingAgentsCount(agRes.value.total ?? agRes.value.data?.length ?? 0);
-      if (inqRes.status === 'fulfilled') setPendingLeadsCount(inqRes.value.total ?? inqRes.value.data?.length ?? 0);
+      if (bldRes.status === 'fulfilled') setTotalBuildersCount(bldRes.value.length);
+      if (inqAllRes.status === 'fulfilled') {
+        const allInq = inqAllRes.value;
+        setTotalInquiriesCount(allInq.length);
+        setPendingLeadsCount(allInq.filter((i) => !i.is_admin_approved).length);
+      }
       if (repRes.status === 'fulfilled') setOpenReportsCount(repRes.value.total ?? repRes.value.data?.length ?? 0);
+      if (amRes.status === 'fulfilled' && Array.isArray(amRes.value.data)) {
+        setTotalAmenitiesCount(amRes.value.data.length);
+      }
     };
     loadCounts();
     return () => { active = false; };
   }, [currentSection]);
 
-  const adminName = meUser?.full_name || currentUser?.full_name || 'Super Admin';
+  const adminName = meUser?.full_name || (currentUser as any)?.full_name || currentUser?.name || 'Super Admin';
   const adminEmail = meUser?.email || currentUser?.email || '';
 
   const NAV_ITEMS = [
     { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, path: '/admin/dashboard' },
     { id: 'users', label: 'Users', icon: Users, path: '/admin/users' },
-    { id: 'properties', label: 'Properties', icon: Building2, path: '/admin/properties' },
-    { id: 'property-approval', label: 'Property Approval', icon: CheckSquare, path: '/admin/properties', badge: pendingPropertiesCount !== null ? String(pendingPropertiesCount) : undefined },
+    { id: 'properties', label: 'Properties', icon: Building2, path: '/admin/properties', badge: totalPropertiesCount !== null ? String(totalPropertiesCount) : undefined },
+    { id: 'property-approval', label: 'Property Approval', icon: CheckSquare, path: '/admin/property-approval', badge: pendingPropertiesCount !== null ? String(pendingPropertiesCount) : undefined },
     { id: 'agents', label: 'Agents', icon: Briefcase, path: '/admin/agents' },
-    { id: 'agent-verification', label: 'Agent Verification', icon: ShieldCheck, path: '/admin/agents', badge: pendingAgentsCount !== null ? String(pendingAgentsCount) : undefined },
-    { id: 'builders', label: 'Builders', icon: HardHat, path: '/admin/builders' },
+    { id: 'agent-verification', label: 'Agent Verification', icon: ShieldCheck, path: '/admin/agent-verification', badge: pendingAgentsCount !== null ? String(pendingAgentsCount) : undefined },
+    { id: 'builders', label: 'Builders', icon: HardHat, path: '/admin/builders', badge: totalBuildersCount !== null ? String(totalBuildersCount) : undefined },
     { id: 'projects', label: 'Projects', icon: Layers, path: '/admin/projects' },
-    { id: 'inquiries', label: 'Inquiries / Leads', icon: MessageSquare, path: '/admin/leads' },
-    { id: 'leads', label: 'Lead Gatekeeper', icon: Lock, path: '/admin/leads', badge: pendingLeadsCount !== null ? String(pendingLeadsCount) : undefined },
+    { id: 'inquiries', label: 'Inquiry / Leads', icon: MessageSquare, path: '/admin/inquiries', badge: totalInquiriesCount !== null ? String(totalInquiriesCount) : undefined },
+    { id: 'leads', label: 'Leads Gatekeeper', icon: Lock, path: '/admin/leads', badge: pendingLeadsCount !== null ? String(pendingLeadsCount) : undefined },
     { id: 'visits', label: 'Site Visits', icon: CalendarDays, path: '/admin/visits' },
     { id: 'reports', label: 'Reports / Complaints', icon: ShieldAlert, path: '/admin/reports', badge: openReportsCount !== null ? String(openReportsCount) : undefined },
     { id: 'reviews', label: 'Reviews', icon: Star, path: '/admin/reviews' },
-    { id: 'subscriptions', label: 'Subscriptions', icon: CreditCard, path: '/admin/subscriptions' },
-    { id: 'payments', label: 'Payments', icon: Receipt, path: '/admin/payments' },
     { id: 'notifications', label: 'Notifications', icon: Bell, path: '/admin/notifications' },
     { id: 'locations', label: 'Locations', icon: MapPin, path: '/admin/locations' },
-    { id: 'amenities', label: 'Amenities', icon: Sparkles, path: '/admin/locations' },
+    { id: 'amenities', label: 'Amenities', icon: Sparkles, path: '/admin/amenities', badge: totalAmenitiesCount !== null ? String(totalAmenitiesCount) : undefined },
     { id: 'logs', label: 'Action Logs', icon: History, path: '/admin/logs' },
     { id: 'settings', label: 'Settings', icon: Settings, path: '/admin/settings' },
   ];
@@ -131,7 +162,7 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
 
   return (
     <div className="min-h-screen bg-[#F4F6F9] flex flex-col font-sans">
-      {/* Top Persona Switcher Bar */}
+      {/* Top Admin Status Bar (Switch Workspace removed) */}
       <div className="bg-[#050B14] text-slate-300 px-4 py-2 text-xs border-b border-slate-800/80 z-30">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -141,22 +172,8 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
             {adminEmail && <span className="text-slate-400">({adminEmail})</span>}
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="text-slate-400">Switch workspace:</span>
-            <button
-              onClick={() => onSwitchPortal ? onSwitchPortal('USER') : onNavigateRoute('/dashboard')}
-              className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-blue-400 font-medium transition flex items-center gap-1"
-            >
-              <User className="w-3.5 h-3.5" />
-              <span>Customer Portal</span>
-            </button>
-            <button
-              onClick={() => onSwitchPortal ? onSwitchPortal('AGENT') : onNavigateRoute('/agent/dashboard')}
-              className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-400 font-medium transition flex items-center gap-1"
-            >
-              <Briefcase className="w-3.5 h-3.5" />
-              <span>Agent Portal</span>
-            </button>
+          <div className="flex items-center gap-2 text-[11px] text-slate-400">
+            <span>Verified Administrator Workspace</span>
           </div>
         </div>
       </div>
@@ -340,62 +357,91 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
             )}
             {currentSection === 'properties' && (
               <AdminPropertiesView
+                mode="all"
+                globalSearch={searchQuery}
+                onNavigateRoute={onNavigateRoute}
+              />
+            )}
+            {currentSection === 'property-approval' && (
+              <AdminPropertiesView
+                mode="approval"
+                globalSearch={searchQuery}
+                onNavigateRoute={onNavigateRoute}
+              />
+            )}
+            {currentSection === 'inquiries' && (
+              <AdminInquiriesView
+                globalSearch={searchQuery}
                 onNavigateRoute={onNavigateRoute}
               />
             )}
             {currentSection === 'leads' && (
-              <AdminLeadGatekeeperView
+              <AdminLeadGatekeeperView />
+            )}
+            {currentSection === 'builders' && (
+              <AdminBuildersView
+                globalSearch={searchQuery}
+                onNavigateRoute={onNavigateRoute}
+              />
+            )}
+            {currentSection === 'projects' && (
+              <AdminProjectsView
+                globalSearch={searchQuery}
                 onNavigateRoute={onNavigateRoute}
               />
             )}
             {currentSection === 'agents' && (
-              <AdminAgentsView
-                onNavigateRoute={onNavigateRoute}
-              />
+              <AdminAgentsView initialFilter="ALL" />
+            )}
+            {currentSection === 'agent-verification' && (
+              <AdminAgentsView initialFilter="PENDING" />
             )}
             {currentSection === 'users' && (
-              <AdminUsersView
-                onNavigateRoute={onNavigateRoute}
-              />
+              <AdminUsersView />
             )}
             {currentSection === 'reports' && (
-              <AdminReportsView
-                onNavigateRoute={onNavigateRoute}
-              />
-            )}
-            {currentSection === 'subscriptions' && (
-              <AdminSubscriptionsView
-                onNavigateRoute={onNavigateRoute}
-              />
+              <AdminReportsView />
             )}
             {currentSection === 'locations' && (
-              <AdminLocationsView
-                onNavigateRoute={onNavigateRoute}
-              />
+              <AdminLocationsView />
+            )}
+            {currentSection === 'amenities' && (
+              <AdminAmenitiesView globalSearch={searchQuery} />
             )}
             {currentSection === 'logs' && (
-              <AdminActionLogsView
-                onNavigateRoute={onNavigateRoute}
-              />
+              <AdminActionLogsView />
             )}
             {currentSection === 'settings' && (
               <AdminSettingsView
                 onNavigateRoute={onNavigateRoute}
               />
             )}
-            {/* Fallbacks for subroutes */}
-            {['property-approval', 'agent-verification', 'builders', 'projects', 'inquiries', 'visits', 'reviews', 'payments', 'notifications', 'amenities'].includes(currentSection) && (
+            {['visits', 'reviews', 'notifications'].includes(currentSection) && (
               <div className="bg-white rounded-2xl border border-slate-200/90 p-8 text-center space-y-4">
-                <h3 className="text-lg font-bold text-slate-800 capitalize">{currentSection.replace('-', ' ')}</h3>
-                <p className="text-xs text-slate-500 max-w-md mx-auto">
-                  Manage operational controls, review incoming records, and configure platform governance for {currentSection}.
+                <h3 className="text-lg font-bold text-slate-800 capitalize">
+                  {currentSection.replace('-', ' ')} Governance Module
+                </h3>
+                <p className="text-xs text-slate-500 max-w-lg mx-auto leading-relaxed">
+                  {currentSection === 'visits'
+                    ? 'Site visits are currently booked by customers through /api/v1/visits and visible to agents via /api/v1/visits/agent/{id}. Admin global moderation requires GET /api/v1/admin/visits on the backend server.'
+                    : currentSection === 'reviews'
+                    ? 'Global Admin review moderation requires GET/PATCH /api/v1/admin/reviews endpoints on the backend server.'
+                    : 'Centralized Admin notification feeds require GET /api/v1/notifications endpoints on the backend server. Live inquiries and pending approvals are tracked in Inquiries / Leads and Property Approval.'}
                 </p>
-                <button
-                  onClick={() => onNavigateRoute('/admin/dashboard')}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition"
-                >
-                  Back to Admin Console
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                  <button
+                    onClick={() => onNavigateRoute('/admin/inquiries')}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition cursor-pointer"
+                  >
+                    Open Inquiries / Leads
+                  </button>
+                  <button
+                    onClick={() => onNavigateRoute('/admin/dashboard')}
+                    className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer"
+                  >
+                    Back to Dashboard
+                  </button>
+                </div>
               </div>
             )}
           </main>

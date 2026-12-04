@@ -20,8 +20,16 @@ import {
 import { Agent, VerificationStatus } from '../../types/models';
 import { adminAgentsService, tokenStorage, ApiError } from '../../api';
 
-export const AdminAgentsView: React.FC = () => {
-  const [filter, setFilter] = useState<string>('ALL');
+interface AdminAgentsViewProps {
+  initialFilter?: string;
+}
+
+export const AdminAgentsView: React.FC<AdminAgentsViewProps> = ({ initialFilter = 'ALL' }) => {
+  const [filter, setFilter] = useState<string>(initialFilter);
+
+  React.useEffect(() => {
+    setFilter(initialFilter);
+  }, [initialFilter]);
   const [searchQuery, setSearchQuery] = useState('');
   const [agentToSuspend, setAgentToSuspend] = useState<Agent | null>(null);
   const [agentToReject, setAgentToReject] = useState<Agent | null>(null);

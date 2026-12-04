@@ -1,39 +1,37 @@
-import React, { useEffect, useState } from 'react';
-import { 
-  Users, 
-  UserCheck, 
-  Building2, 
-  Clock, 
-  ShieldCheck, 
-  UserPlus, 
-  Zap, 
-  Lock, 
-  AlertTriangle, 
-  Receipt, 
-  ArrowRight, 
-  MoreHorizontal, 
-  ChevronRight, 
-  Calendar, 
-  CheckCircle2, 
-  TrendingUp, 
-  Layers, 
-  FileText,
-  Shield,
-  HelpCircle,
+import React, { useEffect, useState, useMemo } from 'react';
+import {
+  Users,
+  Building2,
+  Clock,
+  ShieldCheck,
+  Zap,
+  Lock,
+  AlertTriangle,
+  ArrowRight,
+  ChevronRight,
+  Calendar,
+  CheckCircle2,
+  HardHat,
   Sparkles,
-  AlertCircle
+  AlertCircle,
+  MessageSquare,
 } from 'lucide-react';
 import {
   authService,
   adminUsersService,
   adminPropertiesService,
   adminAgentsService,
+  adminBuildersService,
   adminInquiriesService,
   adminReportsService,
+  amenitiesService,
+  projectsService,
   PropertyResponse,
   AgentResponse,
   InquiryResponse,
   UserResponse,
+  BuilderResponse,
+  ReportResponse,
   ApiError,
 } from '../../api';
 
@@ -49,25 +47,25 @@ const formatAdminPrice = (price: string | number | null | undefined) => {
   return `₹${num.toLocaleString('en-IN')}`;
 };
 
-export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
-  onNavigateRoute,
-}) => {
+const isApprovedStatus = (status: string) =>
+  ['ACTIVE', 'PUBLISHED', 'APPROVED'].includes((status || '').toUpperCase());
+
+const isPendingStatus = (status: string) =>
+  ['PENDING', 'PENDING_VERIFICATION', 'PENDING_APPROVAL', 'UNDER_REVIEW', 'DRAFT'].includes(
+    (status || '').toUpperCase()
+  );
+
+export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({ onNavigateRoute }) => {
   const [approvalTab, setApprovalTab] = useState<'properties' | 'agents' | 'leads'>('properties');
   const [meUser, setMeUser] = useState<UserResponse | null>(null);
-  const [totalUsers, setTotalUsers] = useState(0);
-  const [activeUsers, setActiveUsers] = useState(0);
-  const [totalProperties, setTotalProperties] = useState(0);
-  const [pendingPropsCount, setPendingPropsCount] = useState(0);
-  const [verifiedAgentsCount, setVerifiedAgentsCount] = useState(0);
-  const [pendingAgentsCount, setPendingAgentsCount] = useState(0);
-  const [totalLeadsCount, setTotalLeadsCount] = useState(0);
-  const [pendingLeadsCount, setPendingLeadsCount] = useState(0);
-  const [openReportsCount, setOpenReportsCount] = useState(0);
-
-  const [allSampleProps, setAllSampleProps] = useState<PropertyResponse[]>([]);
-  const [pendingPropRows, setPendingPropRows] = useState<PropertyResponse[]>([]);
-  const [pendingAgentRows, setPendingAgentRows] = useState<AgentResponse[]>([]);
-  const [pendingLeadRows, setPendingLeadRows] = useState<InquiryResponse[]>([]);
+  const [allUsers, setAllUsers] = useState<UserResponse[]>([]);
+  const [allProperties, setAllProperties] = useState<PropertyResponse[]>([]);
+  const [allBuilders, setAllBuilders] = useState<BuilderResponse[]>([]);
+  const [allAgents, setAllAgents] = useState<AgentResponse[]>([]);
+  const [allInquiries, setAllInquiries] = useState<InquiryResponse[]>([]);
+  const [allReports, setAllReports] = useState<ReportResponse[]>([]);
+  const [amenitiesCount, setAmenitiesCount] = useState(0);
+  const [projectsCount, setProjectsCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -79,51 +77,42 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
       try {
         const [
           meRes,
-          uAllRes,
-          uActRes,
-          pAllRes,
-          pPendRes,
-          aVerRes,
-          aPendRes,
-          iAllRes,
-          iPendRes,
-          rOpenRes,
+          usersRes,
+          propsRes,
+          buildersRes,
+          agentsRes,
+          inquiriesRes,
+          reportsRes,
+          amenitiesRes,
+          projectsRes,
         ] = await Promise.allSettled([
           authService.me(),
-          adminUsersService.list({ page: 1, page_size: 1 }),
-          adminUsersService.list({ is_active: true, page: 1, page_size: 1 }),
-          adminPropertiesService.list({ page: 1, page_size: 100 }),
-          adminPropertiesService.list({ status: 'PENDING_VERIFICATION', page: 1, page_size: 5 }),
-          adminAgentsService.list({ verification_status: 'VERIFIED', page: 1, page_size: 1 }),
-          adminAgentsService.list({ verification_status: 'PENDING', page: 1, page_size: 5 }),
-          adminInquiriesService.list({ page: 1, page_size: 1 }),
-          adminInquiriesService.list({ is_admin_approved: false, page: 1, page_size: 5 }),
-          adminReportsService.list({ status: 'OPEN', page: 1, page_size: 1 }),
+          adminUsersService.listAll(),
+          adminPropertiesService.listAll(),
+          adminBuildersService.listAll(),
+          adminAgentsService.listAll(),
+          adminInquiriesService.listAll(),
+          adminReportsService.list({ page: 1, page_size: 100 }),
+          amenitiesService.list(),
+          projectsService.list({ page: 1, page_size: 1 }),
         ]);
 
         if (!active) return;
         if (meRes.status === 'fulfilled' && meRes.value.data) setMeUser(meRes.value.data);
-        if (uAllRes.status === 'fulfilled') setTotalUsers(uAllRes.value.total ?? 0);
-        if (uActRes.status === 'fulfilled') setActiveUsers(uActRes.value.total ?? 0);
-        if (pAllRes.status === 'fulfilled') {
-          setTotalProperties(pAllRes.value.total ?? 0);
-          setAllSampleProps(Array.isArray(pAllRes.value.data) ? pAllRes.value.data : []);
+        if (usersRes.status === 'fulfilled') setAllUsers(usersRes.value);
+        if (propsRes.status === 'fulfilled') setAllProperties(propsRes.value);
+        if (buildersRes.status === 'fulfilled') setAllBuilders(buildersRes.value);
+        if (agentsRes.status === 'fulfilled') setAllAgents(agentsRes.value);
+        if (inquiriesRes.status === 'fulfilled') setAllInquiries(inquiriesRes.value);
+        if (reportsRes.status === 'fulfilled' && Array.isArray(reportsRes.value.data)) {
+          setAllReports(reportsRes.value.data);
         }
-        if (pPendRes.status === 'fulfilled') {
-          setPendingPropsCount(pPendRes.value.total ?? 0);
-          setPendingPropRows(Array.isArray(pPendRes.value.data) ? pPendRes.value.data : []);
+        if (amenitiesRes.status === 'fulfilled' && Array.isArray(amenitiesRes.value.data)) {
+          setAmenitiesCount(amenitiesRes.value.data.length);
         }
-        if (aVerRes.status === 'fulfilled') setVerifiedAgentsCount(aVerRes.value.total ?? 0);
-        if (aPendRes.status === 'fulfilled') {
-          setPendingAgentsCount(aPendRes.value.total ?? 0);
-          setPendingAgentRows(Array.isArray(aPendRes.value.data) ? aPendRes.value.data : []);
+        if (projectsRes.status === 'fulfilled') {
+          setProjectsCount(projectsRes.value.total ?? projectsRes.value.data?.length ?? 0);
         }
-        if (iAllRes.status === 'fulfilled') setTotalLeadsCount(iAllRes.value.total ?? 0);
-        if (iPendRes.status === 'fulfilled') {
-          setPendingLeadsCount(iPendRes.value.total ?? 0);
-          setPendingLeadRows(Array.isArray(iPendRes.value.data) ? iPendRes.value.data : []);
-        }
-        if (rOpenRes.status === 'fulfilled') setOpenReportsCount(rOpenRes.value.total ?? 0);
       } catch (err) {
         if (active) setError(err instanceof ApiError ? err.message : 'Failed to load admin overview.');
       } finally {
@@ -131,10 +120,69 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
       }
     };
     loadAdminOverview();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const pendingProperties = pendingPropRows.map((p, idx) => ({
+  // Derived real metrics from backend records
+  const totalProperties = allProperties.length;
+  const approvedPropertiesCount = allProperties.filter((p) => isApprovedStatus(p.status)).length;
+  const pendingPropRows = allProperties.filter((p) => isPendingStatus(p.status));
+  const pendingPropsCount = pendingPropRows.length;
+  const rejectedPropsCount = allProperties.filter(
+    (p) => (p.status || '').toUpperCase() === 'REJECTED'
+  ).length;
+
+  const totalBuilders = allBuilders.length;
+  const totalAgents = allAgents.length;
+  const verifiedAgentsCount = allAgents.filter((a) => a.verification_status === 'VERIFIED').length;
+  const pendingAgentRows = allAgents.filter((a) => a.verification_status === 'PENDING');
+  const pendingAgentsCount = pendingAgentRows.length;
+
+  const totalCustomers = allUsers.filter((u) => {
+    const r = (u.role || '').toLowerCase();
+    return r === 'buyer' || r === 'user' || r === 'owner';
+  }).length;
+
+  const totalLeadsCount = allInquiries.length;
+  const pendingLeadRows = allInquiries.filter((i) => !i.is_admin_approved);
+  const pendingLeadsCount = pendingLeadRows.length;
+  const openReportsCount = allReports.filter((r) => (r.status || '').toUpperCase() === 'OPEN').length;
+
+  // Property type distribution for real dynamic donut
+  const typeBuckets = useMemo(() => {
+    const apt = allProperties.filter((p) => p.property_type?.toLowerCase() === 'apartment').length;
+    const villa = allProperties.filter((p) => p.property_type?.toLowerCase() === 'villa').length;
+    const house = allProperties.filter((p) => p.property_type?.toLowerCase() === 'house').length;
+    const plot = allProperties.filter((p) => p.property_type?.toLowerCase() === 'plot').length;
+    const comm = allProperties.filter((p) => p.property_type?.toLowerCase() === 'commercial').length;
+    const other = Math.max(0, totalProperties - apt - villa - house - plot - comm);
+    const items = [
+      { label: 'Apartments', count: apt, color: '#2563EB', dot: 'bg-blue-600' },
+      { label: 'Villas', count: villa, color: '#06B6D4', dot: 'bg-cyan-500' },
+      { label: 'Houses', count: house, color: '#10B981', dot: 'bg-emerald-500' },
+      { label: 'Plots', count: plot, color: '#F59E0B', dot: 'bg-amber-500' },
+      { label: 'Commercial', count: comm, color: '#8B5CF6', dot: 'bg-purple-500' },
+      { label: 'Others', count: other, color: '#64748B', dot: 'bg-slate-500' },
+    ];
+    const circ = 2 * Math.PI * 38;
+    let offset = 0;
+    return items.map((item) => {
+      const len = totalProperties > 0 ? (item.count / totalProperties) * circ : 0;
+      const slice = {
+        ...item,
+        pct: totalProperties > 0 ? `${Math.round((item.count / totalProperties) * 100)}%` : '0%',
+        dashArray: `${len.toFixed(1)} ${(circ - len).toFixed(1)}`,
+        dashOffset: (-offset).toFixed(1),
+      };
+      offset += len;
+      return slice;
+    });
+  }, [allProperties, totalProperties]);
+
+  // Pending Approvals table rows
+  const pendingPropertiesTable = pendingPropRows.slice(0, 6).map((p, idx) => ({
     id: p.id,
     num: idx + 1,
     title: p.title,
@@ -143,10 +191,12 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
     price: formatAdminPrice(p.price),
     submitted: new Date(p.created_at).toLocaleDateString(),
     status: p.status,
-    image: p.media?.[0]?.url || 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=200&auto=format&fit=crop&q=80',
+    image:
+      p.media?.[0]?.url ||
+      'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=200&auto=format&fit=crop&q=80',
   }));
 
-  const pendingAgents = pendingAgentRows.map((ag, idx) => ({
+  const pendingAgentsTable = pendingAgentRows.slice(0, 6).map((ag, idx) => ({
     id: ag.id,
     num: idx + 1,
     title: ag.agency_name || ag.company_name || `Agent #${ag.id}`,
@@ -155,35 +205,80 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
     price: ag.rera_registration_number || 'RERA Pending',
     submitted: new Date(ag.created_at).toLocaleDateString(),
     status: ag.verification_status,
-    image: ag.profile_image || 'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=200&auto=format&fit=crop&q=80',
+    image:
+      ag.profile_image ||
+      'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=200&auto=format&fit=crop&q=80',
   }));
 
-  const pendingLeads = pendingLeadRows.map((inq, idx) => ({
+  const pendingLeadsTable = pendingLeadRows.slice(0, 6).map((inq, idx) => ({
     id: inq.id,
     num: idx + 1,
     title: inq.name || `Lead #${inq.id}`,
     location: inq.property?.title || inq.message || 'Buyer Inquiry',
     type: 'Inquiry',
-    price: inq.source || 'Portal',
+    price: inq.source || 'web',
     submitted: new Date(inq.created_at).toLocaleDateString(),
     status: inq.is_admin_approved ? 'Approved' : 'Pending',
-    image: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
+    image:
+      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
   }));
 
-  const activeTableItems = approvalTab === 'properties' ? pendingProperties : approvalTab === 'agents' ? pendingAgents : pendingLeads;
+  const activeTableItems =
+    approvalTab === 'properties'
+      ? pendingPropertiesTable
+      : approvalTab === 'agents'
+      ? pendingAgentsTable
+      : pendingLeadsTable;
+
+  // Real chronological activity derived from live DB records
+  const recentActivity = useMemo(() => {
+    const events: {
+      id: string;
+      title: string;
+      subtitle: string;
+      time: string;
+      ts: number;
+      icon: 'prop' | 'lead' | 'agent' | 'report';
+    }[] = [];
+
+    for (const p of allProperties.slice(0, 6)) {
+      events.push({
+        id: `p-${p.id}`,
+        title: `Property ${p.status.toLowerCase()}`,
+        subtitle: `${p.title} · ${p.city?.name || 'India'}`,
+        time: new Date(p.updated_at || p.created_at).toLocaleDateString(),
+        ts: new Date(p.updated_at || p.created_at).getTime(),
+        icon: 'prop',
+      });
+    }
+    for (const inq of allInquiries.slice(0, 5)) {
+      events.push({
+        id: `i-${inq.id}`,
+        title: inq.is_admin_approved ? 'Inquiry approved' : 'New inquiry received',
+        subtitle: inq.property?.title || `Inquiry #99H-INQ-${inq.id}`,
+        time: new Date(inq.created_at).toLocaleDateString(),
+        ts: new Date(inq.created_at).getTime(),
+        icon: 'lead',
+      });
+    }
+    for (const rep of allReports.slice(0, 4)) {
+      events.push({
+        id: `r-${rep.id}`,
+        title: `Complaint ${rep.status.toLowerCase()}`,
+        subtitle: rep.reason,
+        time: new Date(rep.created_at).toLocaleDateString(),
+        ts: new Date(rep.created_at).getTime(),
+        icon: 'report',
+      });
+    }
+    return events.sort((a, b) => b.ts - a.ts).slice(0, 5);
+  }, [allProperties, allInquiries, allReports]);
 
   const adminFirstName = meUser?.full_name?.split(' ')[0] || 'Admin';
-  const aptCount = allSampleProps.filter((p) => p.property_type?.toLowerCase() === 'apartment').length;
-  const villaCount = allSampleProps.filter((p) => p.property_type?.toLowerCase() === 'villa').length;
-  const houseCount = allSampleProps.filter((p) => p.property_type?.toLowerCase() === 'house').length;
-  const plotCount = allSampleProps.filter((p) => p.property_type?.toLowerCase() === 'plot').length;
-  const commCount = allSampleProps.filter((p) => p.property_type?.toLowerCase() === 'commercial').length;
-  const otherCount = Math.max(0, allSampleProps.length - aptCount - villaCount - houseCount - plotCount - commCount);
-  const typePct = (n: number) => (allSampleProps.length ? `${Math.round((n / allSampleProps.length) * 100)}%` : '0%');
 
   return (
     <div className="space-y-6">
-      {/* 1. Hero Greeting Banner matching Admin reference image */}
+      {/* 1. Hero Greeting Banner */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0C1A30] via-[#102240] to-[#1A365D] text-white p-6 sm:p-8 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
           <div className="max-w-xl space-y-2">
@@ -194,16 +289,23 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
               <span className="text-slate-400 text-xs">•</span>
               <div className="flex items-center gap-1.5 text-xs text-slate-300">
                 <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                <span>{new Date().toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                <span>
+                  {new Date().toLocaleDateString('en-US', {
+                    weekday: 'short',
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })}
+                </span>
                 <span className="text-slate-500">|</span>
-                <span className="text-slate-400 text-[11px]">Live Platform Data</span>
+                <span className="text-emerald-300 text-[11px] font-semibold">Live Database Metrics</span>
               </div>
             </div>
             <h1 className="text-2xl sm:text-3xl font-serif font-bold text-white tracking-tight">
-              Good morning, {adminFirstName}
+              Welcome back, {adminFirstName}
             </h1>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Here’s what’s happening on your platform today.
+              Live database overview across all {totalProperties} properties, {totalBuilders} builders, {totalAgents} agents, {totalCustomers} customers, and {totalLeadsCount} inquiries.
             </p>
           </div>
 
@@ -216,7 +318,10 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent flex flex-col justify-end p-3">
                 <p className="font-serif italic text-xs text-amber-200 leading-tight">
-                  “Better Properties<br />Stronger Communities<br />A Smarter Tomorrow”
+                  “Better Properties
+                  <br />
+                  Stronger Communities
+                  <br />A Smarter Tomorrow”
                 </p>
                 <div className="w-8 h-0.5 bg-amber-400 mt-1" />
               </div>
@@ -232,57 +337,54 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
         </div>
       )}
 
-      {/* 2. Top 10 KPI Metric Cards (Row 1: 4 cards + Row 2: 6 cards) */}
+      {/* 2. Top KPI Metric Cards (100% Live Database Counts) */}
       <div className="space-y-4">
-        {/* Row 1: 4 Major KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* Card 1: Total Users */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
-            <div className="space-y-1">
-              <p className="text-xs font-semibold text-slate-500">Total Users</p>
-              <p className="text-2xl font-bold text-slate-900">{loading ? '—' : totalUsers.toLocaleString()}</p>
-              <p className="text-[11px] font-semibold text-slate-500">
-                Registered platform accounts
-              </p>
-            </div>
-            <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <Users className="w-6 h-6" />
-            </div>
-          </div>
-
-          {/* Card 2: Active Users */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
-            <div className="space-y-1">
-              <p className="text-xs font-semibold text-slate-500">Active Users</p>
-              <p className="text-2xl font-bold text-slate-900">{loading ? '—' : activeUsers.toLocaleString()}</p>
-              <p className="text-[11px] font-semibold text-emerald-600">
-                Enabled user accounts
-              </p>
-            </div>
-            <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <UserCheck className="w-6 h-6" />
-            </div>
-          </div>
-
-          {/* Card 3: Total Properties */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
+          <button
+            onClick={() => onNavigateRoute('/admin/properties')}
+            className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:border-blue-300 transition flex items-center justify-between text-left cursor-pointer"
+          >
             <div className="space-y-1">
               <p className="text-xs font-semibold text-slate-500">Total Properties</p>
-              <p className="text-2xl font-bold text-slate-900">{loading ? '—' : totalProperties.toLocaleString()}</p>
+              <p className="text-2xl font-bold text-slate-900">
+                {loading ? '—' : totalProperties.toLocaleString()}
+              </p>
               <p className="text-[11px] font-semibold text-blue-600">
-                Total marketplace inventory
+                Across all statuses ({rejectedPropsCount} rejected)
               </p>
             </div>
             <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
               <Building2 className="w-6 h-6" />
             </div>
-          </div>
+          </button>
 
-          {/* Card 4: Pending Properties */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
+          <button
+            onClick={() => onNavigateRoute('/admin/properties')}
+            className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:border-emerald-300 transition flex items-center justify-between text-left cursor-pointer"
+          >
             <div className="space-y-1">
-              <p className="text-xs font-semibold text-slate-500">Pending Properties</p>
-              <p className="text-2xl font-bold text-slate-900">{loading ? '—' : pendingPropsCount.toLocaleString()}</p>
+              <p className="text-xs font-semibold text-slate-500">Approved Properties</p>
+              <p className="text-2xl font-bold text-slate-900">
+                {loading ? '—' : approvedPropertiesCount.toLocaleString()}
+              </p>
+              <p className="text-[11px] font-semibold text-emerald-600">
+                Live on public website
+              </p>
+            </div>
+            <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <CheckCircle2 className="w-6 h-6" />
+            </div>
+          </button>
+
+          <button
+            onClick={() => onNavigateRoute('/admin/property-approval')}
+            className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:border-amber-300 transition flex items-center justify-between text-left cursor-pointer"
+          >
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-slate-500">Pending Approvals</p>
+              <p className="text-2xl font-bold text-slate-900">
+                {loading ? '—' : pendingPropsCount.toLocaleString()}
+              </p>
               <p className="text-[11px] font-semibold text-amber-600">
                 Awaiting verification
               </p>
@@ -290,223 +392,208 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
             <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
               <Clock className="w-6 h-6" />
             </div>
-          </div>
+          </button>
+
+          <button
+            onClick={() => onNavigateRoute('/admin/builders')}
+            className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:border-purple-300 transition flex items-center justify-between text-left cursor-pointer"
+          >
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-slate-500">Total Builders</p>
+              <p className="text-2xl font-bold text-slate-900">
+                {loading ? '—' : totalBuilders.toLocaleString()}
+              </p>
+              <p className="text-[11px] font-semibold text-purple-600">
+                {projectsCount} developer projects
+              </p>
+            </div>
+            <div className="w-12 h-12 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center">
+              <HardHat className="w-6 h-6" />
+            </div>
+          </button>
         </div>
 
         {/* Row 2: 6 Secondary KPI Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          {/* Card 5: Verified Agents */}
-          <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs space-y-1">
+          <button
+            onClick={() => onNavigateRoute('/admin/agents')}
+            className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs space-y-1 text-left hover:border-blue-300 transition cursor-pointer"
+          >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-500">Verified Agents</span>
+              <span className="text-[11px] font-medium text-slate-500">Total Agents</span>
               <ShieldCheck className="w-4 h-4 text-blue-600" />
             </div>
-            <p className="text-lg font-bold text-slate-900">{loading ? '—' : verifiedAgentsCount}</p>
-            <p className="text-[10px] font-semibold text-emerald-600">Accredited brokers</p>
-          </div>
+            <p className="text-lg font-bold text-slate-900">{loading ? '—' : totalAgents}</p>
+            <p className="text-[10px] font-semibold text-emerald-600">
+              {verifiedAgentsCount} verified · {pendingAgentsCount} pending
+            </p>
+          </button>
 
-          {/* Card 6: Pending Agent Verification */}
-          <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs space-y-1">
+          <button
+            onClick={() => onNavigateRoute('/admin/users')}
+            className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs space-y-1 text-left hover:border-blue-300 transition cursor-pointer"
+          >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-500">Pending Agent Verif.</span>
-              <Users className="w-4 h-4 text-purple-600" />
+              <span className="text-[11px] font-medium text-slate-500">Total Customers</span>
+              <Users className="w-4 h-4 text-indigo-600" />
             </div>
-            <p className="text-lg font-bold text-slate-900">{loading ? '—' : pendingAgentsCount}</p>
-            <p className="text-[10px] font-semibold text-amber-600">Pending queue</p>
-          </div>
+            <p className="text-lg font-bold text-slate-900">{loading ? '—' : totalCustomers}</p>
+            <p className="text-[10px] font-semibold text-slate-500">
+              of {allUsers.length} total accounts
+            </p>
+          </button>
 
-          {/* Card 7: New Leads */}
-          <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs space-y-1">
+          <button
+            onClick={() => onNavigateRoute('/admin/inquiries')}
+            className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs space-y-1 text-left hover:border-blue-300 transition cursor-pointer"
+          >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-500">Total Leads</span>
-              <Zap className="w-4 h-4 text-emerald-600" />
+              <span className="text-[11px] font-medium text-slate-500">Total Inquiries</span>
+              <MessageSquare className="w-4 h-4 text-emerald-600" />
             </div>
             <p className="text-lg font-bold text-slate-900">{loading ? '—' : totalLeadsCount}</p>
-            <p className="text-[10px] font-semibold text-emerald-600">Buyer inquiries</p>
-          </div>
+            <p className="text-[10px] font-semibold text-emerald-600">Website leads</p>
+          </button>
 
-          {/* Card 8: Pending Lead Approvals */}
-          <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs space-y-1">
+          <button
+            onClick={() => onNavigateRoute('/admin/leads')}
+            className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs space-y-1 text-left hover:border-amber-300 transition cursor-pointer"
+          >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-500">Pending Lead Appr.</span>
+              <span className="text-[11px] font-medium text-slate-500">Pending Inquiries</span>
               <Lock className="w-4 h-4 text-amber-600" />
             </div>
             <p className="text-lg font-bold text-slate-900">{loading ? '—' : pendingLeadsCount}</p>
             <p className="text-[10px] font-semibold text-amber-600">Gatekeeper queue</p>
-          </div>
+          </button>
 
-          {/* Card 9: Open Complaints */}
-          <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs space-y-1">
+          <button
+            onClick={() => onNavigateRoute('/admin/reports')}
+            className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs space-y-1 text-left hover:border-rose-300 transition cursor-pointer"
+          >
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-medium text-slate-500">Open Complaints</span>
               <AlertTriangle className="w-4 h-4 text-rose-500" />
             </div>
             <p className="text-lg font-bold text-slate-900">{loading ? '—' : openReportsCount}</p>
-            <p className="text-[10px] font-semibold text-rose-500">Open reports</p>
-          </div>
+            <p className="text-[10px] font-semibold text-rose-500">
+              {allReports.length} total reports
+            </p>
+          </button>
 
-          {/* Card 10: Revenue (This Month) */}
-          <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs space-y-1">
+          <button
+            onClick={() => onNavigateRoute('/admin/amenities')}
+            className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-xs space-y-1 text-left hover:border-blue-300 transition cursor-pointer"
+          >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-500">Revenue (Month)</span>
-              <Receipt className="w-4 h-4 text-purple-600" />
+              <span className="text-[11px] font-medium text-slate-500">Amenities</span>
+              <Sparkles className="w-4 h-4 text-purple-600" />
             </div>
-            <p className="text-lg font-bold text-slate-900">N/A</p>
-            <p className="text-[10px] font-semibold text-emerald-600">↑ 22% from last month</p>
-          </div>
+            <p className="text-lg font-bold text-slate-900">{loading ? '—' : amenitiesCount}</p>
+            <p className="text-[10px] font-semibold text-purple-600">Master catalog</p>
+          </button>
         </div>
       </div>
 
-      {/* 3. Middle Row: Platform Growth Chart (5 cols) + Property Distribution (4 cols) + Quick Actions (3 cols) */}
+      {/* 3. Middle Row: Moderation Breakdown + Real Property Distribution Donut + Quick Actions */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Platform Growth Multi-Line Chart (5 cols) */}
-        <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-bold text-slate-900">Platform Growth</h3>
-            <span className="text-xs text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">Last 6 Months ▾</span>
+        {/* Inventory Status Breakdown (5 cols) */}
+        <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-slate-900">Inventory &amp; Directory Summary</h3>
+            <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">
+              Real-time DB Sync
+            </span>
           </div>
 
-          <div className="flex items-center gap-3 text-xs mb-2">
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
-              <span className="text-slate-600 text-[11px]">Users</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-              <span className="text-slate-600 text-[11px]">Properties</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-purple-600" />
-              <span className="text-slate-600 text-[11px]">Leads</span>
-            </div>
-          </div>
-
-          {/* SVG Line Chart */}
-          <div className="h-44 w-full relative flex items-end">
-            <svg viewBox="0 0 400 160" className="w-full h-full overflow-visible">
-              {/* Grid lines */}
-              <line x1="30" y1="20" x2="390" y2="20" stroke="#F1F5F9" strokeWidth="1" />
-              <line x1="30" y1="55" x2="390" y2="55" stroke="#F1F5F9" strokeWidth="1" />
-              <line x1="30" y1="90" x2="390" y2="90" stroke="#F1F5F9" strokeWidth="1" />
-              <line x1="30" y1="125" x2="390" y2="125" stroke="#F1F5F9" strokeWidth="1" />
-
-              {/* Y Axis Labels */}
-              <text x="5" y="24" fontSize="8" fill="#94A3B8">2,500</text>
-              <text x="5" y="59" fontSize="8" fill="#94A3B8">2,000</text>
-              <text x="5" y="94" fontSize="8" fill="#94A3B8">1,500</text>
-              <text x="5" y="129" fontSize="8" fill="#94A3B8">1,000</text>
-              <text x="12" y="155" fontSize="8" fill="#94A3B8">0</text>
-
-              {/* Blue Line: Users */}
-              <path
-                d="M 50 120 L 115 105 L 180 90 L 245 80 L 310 70 L 375 50"
-                fill="none"
-                stroke="#2563EB"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-              <circle cx="50" cy="120" r="3" fill="#2563EB" />
-              <circle cx="115" cy="105" r="3" fill="#2563EB" />
-              <circle cx="180" cy="90" r="3" fill="#2563EB" />
-              <circle cx="245" cy="80" r="3" fill="#2563EB" />
-              <circle cx="310" cy="70" r="3" fill="#2563EB" />
-              <circle cx="375" cy="50" r="3" fill="#2563EB" />
-
-              {/* Green Line: Properties */}
-              <path
-                d="M 50 140 L 115 130 L 180 115 L 245 105 L 310 95 L 375 75"
-                fill="none"
-                stroke="#10B981"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-              <circle cx="50" cy="140" r="3" fill="#10B981" />
-              <circle cx="115" cy="130" r="3" fill="#10B981" />
-              <circle cx="180" cy="115" r="3" fill="#10B981" />
-              <circle cx="245" cy="105" r="3" fill="#10B981" />
-              <circle cx="310" cy="95" r="3" fill="#10B981" />
-              <circle cx="375" cy="75" r="3" fill="#10B981" />
-
-              {/* Purple Line: Leads */}
-              <path
-                d="M 50 148 L 115 142 L 180 135 L 245 125 L 310 110 L 375 88"
-                fill="none"
-                stroke="#8B5CF6"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-              <circle cx="50" cy="148" r="3" fill="#8B5CF6" />
-              <circle cx="115" cy="142" r="3" fill="#8B5CF6" />
-              <circle cx="180" cy="135" r="3" fill="#8B5CF6" />
-              <circle cx="245" cy="125" r="3" fill="#8B5CF6" />
-              <circle cx="310" cy="110" r="3" fill="#8B5CF6" />
-              <circle cx="375" cy="88" r="3" fill="#8B5CF6" />
-
-              {/* X Axis Labels */}
-              <text x="38" y="155" fontSize="8" fill="#94A3B8">Apr 2025</text>
-              <text x="103" y="155" fontSize="8" fill="#94A3B8">May 2025</text>
-              <text x="168" y="155" fontSize="8" fill="#94A3B8">Jun 2025</text>
-              <text x="233" y="155" fontSize="8" fill="#94A3B8">Jul 2025</text>
-              <text x="298" y="155" fontSize="8" fill="#94A3B8">Aug 2025</text>
-              <text x="360" y="155" fontSize="8" fill="#94A3B8">Sep 2025</text>
-            </svg>
+          <div className="space-y-3 text-xs">
+            {[
+              {
+                label: 'Approved / Active Listings',
+                val: approvedPropertiesCount,
+                total: Math.max(1, totalProperties),
+                bar: 'bg-emerald-500',
+              },
+              {
+                label: 'Verified Real Estate Builders',
+                val: allBuilders.filter((b) => b.verification_status === 'VERIFIED').length,
+                total: Math.max(1, totalBuilders),
+                bar: 'bg-blue-600',
+              },
+              {
+                label: 'Verified Brokerage Agents',
+                val: verifiedAgentsCount,
+                total: Math.max(1, totalAgents),
+                bar: 'bg-purple-600',
+              },
+              {
+                label: 'Approved Customer Inquiries',
+                val: allInquiries.filter((i) => i.is_admin_approved).length,
+                total: Math.max(1, totalLeadsCount),
+                bar: 'bg-amber-500',
+              },
+            ].map((row) => (
+              <div key={row.label} className="space-y-1">
+                <div className="flex justify-between font-medium">
+                  <span className="text-slate-600">{row.label}</span>
+                  <span className="font-bold text-slate-900">
+                    {loading ? '—' : `${row.val} / ${row.total === 1 && row.val === 0 ? 0 : row.total}`}
+                  </span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${row.bar} transition-all`}
+                    style={{ width: `${Math.min(100, Math.round((row.val / row.total) * 100))}%` }}
+                  />
+                </div>
+              </div>
+            ))}
           </div>
         </div>
 
-        {/* Property Type Distribution Donut (4 cols) */}
+        {/* Real Property Type Distribution Donut (4 cols) */}
         <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between">
           <h3 className="text-sm font-bold text-slate-900 mb-2">Property Type Distribution</h3>
 
           <div className="flex items-center gap-4 my-auto">
-            {/* Donut chart */}
             <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
               <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
                 <circle cx="50" cy="50" r="38" fill="none" stroke="#F1F5F9" strokeWidth="12" />
-                {/* Apartments: 48% (114.6) */}
-                <circle cx="50" cy="50" r="38" fill="none" stroke="#2563EB" strokeWidth="12" strokeDasharray="114.6 124.2" strokeDashoffset="0" />
-                {/* Villas: 18% (43.0) */}
-                <circle cx="50" cy="50" r="38" fill="none" stroke="#06B6D4" strokeWidth="12" strokeDasharray="43.0 195.8" strokeDashoffset="-114.6" />
-                {/* Houses: 12% (28.6) */}
-                <circle cx="50" cy="50" r="38" fill="none" stroke="#10B981" strokeWidth="12" strokeDasharray="28.6 210.2" strokeDashoffset="-157.6" />
-                {/* Plots: 10% (23.9) */}
-                <circle cx="50" cy="50" r="38" fill="none" stroke="#F59E0B" strokeWidth="12" strokeDasharray="23.9 214.9" strokeDashoffset="-186.2" />
-                {/* Commercial: 8% (19.1) */}
-                <circle cx="50" cy="50" r="38" fill="none" stroke="#8B5CF6" strokeWidth="12" strokeDasharray="19.1 219.7" strokeDashoffset="-210.1" />
-                {/* Others: 4% (9.5) */}
-                <circle cx="50" cy="50" r="38" fill="none" stroke="#64748B" strokeWidth="12" strokeDasharray="9.5 229.3" strokeDashoffset="-229.2" />
+                {typeBuckets.map((b) =>
+                  b.count > 0 ? (
+                    <circle
+                      key={b.label}
+                      cx="50"
+                      cy="50"
+                      r="38"
+                      fill="none"
+                      stroke={b.color}
+                      strokeWidth="12"
+                      strokeDasharray={b.dashArray}
+                      strokeDashoffset={b.dashOffset}
+                    />
+                  ) : null
+                )}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-xl font-black text-slate-900 leading-tight">1,284</span>
+                <span className="text-xl font-black text-slate-900 leading-tight">
+                  {loading ? '—' : totalProperties.toLocaleString()}
+                </span>
                 <span className="text-[9px] text-slate-400 font-medium">Total Properties</span>
               </div>
             </div>
 
-            {/* Legend list matching Admin reference image */}
             <div className="space-y-1 text-xs flex-1">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-blue-600" /> Apartments</span>
-                <span className="font-bold text-slate-700">{typePct(aptCount)} <span className="text-slate-400 font-normal">{aptCount}</span></span>
-              </div>
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-cyan-500" /> Villas</span>
-                <span className="font-bold text-slate-700">{typePct(villaCount)} <span className="text-slate-400 font-normal">{villaCount}</span></span>
-              </div>
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Houses</span>
-                <span className="font-bold text-slate-700">{typePct(houseCount)} <span className="text-slate-400 font-normal">{houseCount}</span></span>
-              </div>
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-500" /> Plots</span>
-                <span className="font-bold text-slate-700">{typePct(plotCount)} <span className="text-slate-400 font-normal">{plotCount}</span></span>
-              </div>
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-purple-500" /> Commercial</span>
-                <span className="font-bold text-slate-700">{typePct(commCount)} <span className="text-slate-400 font-normal">{commCount}</span></span>
-              </div>
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-slate-500" /> Others</span>
-                <span className="font-bold text-slate-700">{typePct(otherCount)} <span className="text-slate-400 font-normal">{otherCount}</span></span>
-              </div>
+              {typeBuckets.map((b) => (
+                <div key={b.label} className="flex items-center justify-between text-[11px]">
+                  <span className="flex items-center gap-1.5">
+                    <span className={`w-2 h-2 rounded-full ${b.dot}`} /> {b.label}
+                  </span>
+                  <span className="font-bold text-slate-700">
+                    {b.pct} <span className="text-slate-400 font-normal">{b.count}</span>
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -517,64 +604,64 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
 
           <div className="space-y-2.5">
             <button
-              onClick={() => onNavigateRoute('/admin/properties')}
-              className="w-full p-3 rounded-xl bg-blue-50/60 hover:bg-blue-100 border border-blue-100 flex items-center justify-between text-left transition"
+              onClick={() => onNavigateRoute('/admin/property-approval')}
+              className="w-full p-3 rounded-xl bg-blue-50/60 hover:bg-blue-100 border border-blue-100 flex items-center justify-between text-left transition cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
                   <Building2 className="w-4 h-4" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-900">Approve Properties</p>
-                  <p className="text-[10px] text-slate-500">Review pending listings</p>
+                  <p className="text-xs font-bold text-slate-900">Property Approval</p>
+                  <p className="text-[10px] text-slate-500">{pendingPropsCount} pending review</p>
                 </div>
               </div>
               <ChevronRight className="w-4 h-4 text-slate-400" />
             </button>
 
             <button
-              onClick={() => onNavigateRoute('/admin/agents')}
-              className="w-full p-3 rounded-xl bg-emerald-50/60 hover:bg-emerald-100 border border-emerald-100 flex items-center justify-between text-left transition"
+              onClick={() => onNavigateRoute('/admin/builders')}
+              className="w-full p-3 rounded-xl bg-emerald-50/60 hover:bg-emerald-100 border border-emerald-100 flex items-center justify-between text-left transition cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-4 h-4" />
+                  <HardHat className="w-4 h-4" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-900">Verify Agents</p>
-                  <p className="text-[10px] text-slate-500">Check documents & licenses</p>
+                  <p className="text-xs font-bold text-slate-900">Manage Builders</p>
+                  <p className="text-[10px] text-slate-500">{totalBuilders} developer profiles</p>
                 </div>
               </div>
               <ChevronRight className="w-4 h-4 text-slate-400" />
             </button>
 
             <button
-              onClick={() => onNavigateRoute('/admin/leads')}
-              className="w-full p-3 rounded-xl bg-purple-50/60 hover:bg-purple-100 border border-purple-100 flex items-center justify-between text-left transition"
+              onClick={() => onNavigateRoute('/admin/inquiries')}
+              className="w-full p-3 rounded-xl bg-purple-50/60 hover:bg-purple-100 border border-purple-100 flex items-center justify-between text-left transition cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0">
-                  <Lock className="w-4 h-4" />
+                  <MessageSquare className="w-4 h-4" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-900">View Leads</p>
-                  <p className="text-[10px] text-slate-500">Approve & manage leads</p>
+                  <p className="text-xs font-bold text-slate-900">Inquiries &amp; Leads</p>
+                  <p className="text-[10px] text-slate-500">{totalLeadsCount} website inquiries</p>
                 </div>
               </div>
               <ChevronRight className="w-4 h-4 text-slate-400" />
             </button>
 
             <button
-              onClick={() => onNavigateRoute('/admin/reports')}
-              className="w-full p-3 rounded-xl bg-rose-50/60 hover:bg-rose-100 border border-rose-100 flex items-center justify-between text-left transition"
+              onClick={() => onNavigateRoute('/admin/amenities')}
+              className="w-full p-3 rounded-xl bg-amber-50/60 hover:bg-amber-100 border border-amber-100 flex items-center justify-between text-left transition cursor-pointer"
             >
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-rose-600 text-white flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-4 h-4" />
+                <div className="w-8 h-8 rounded-lg bg-amber-600 text-white flex items-center justify-center shrink-0">
+                  <Sparkles className="w-4 h-4" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-900">Manage Complaints</p>
-                  <p className="text-[10px] text-slate-500">Resolve user reports</p>
+                  <p className="text-xs font-bold text-slate-900">Amenities Catalog</p>
+                  <p className="text-[10px] text-slate-500">{amenitiesCount} platform amenities</p>
                 </div>
               </div>
               <ChevronRight className="w-4 h-4 text-slate-400" />
@@ -583,269 +670,167 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
         </div>
       </div>
 
-      {/* 4. Next Row: Pending Approvals Table (8 cols) + Recent Activity & Admin Actions (4 cols) */}
+      {/* 4. Bottom Row: Pending Moderation Queue + Recent Platform Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Pending Approvals Table */}
         <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-base font-bold text-slate-900">Pending Approvals</h3>
+            <h3 className="text-base font-bold text-slate-900">Moderation Queues</h3>
             <button
-              onClick={() => onNavigateRoute('/admin/properties')}
-              className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1"
+              onClick={() =>
+                onNavigateRoute(
+                  approvalTab === 'properties'
+                    ? '/admin/property-approval'
+                    : approvalTab === 'agents'
+                    ? '/admin/agent-verification'
+                    : '/admin/leads'
+                )
+              }
+              className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer"
             >
-              <span>View All</span>
+              <span>Open Full Queue</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          {/* Filter Tabs matching Admin reference image */}
           <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
             <button
               onClick={() => setApprovalTab('properties')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                 approvalTab === 'properties'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              Properties ({pendingPropsCount})
+              Pending Properties ({pendingPropsCount})
             </button>
             <button
               onClick={() => setApprovalTab('agents')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                 approvalTab === 'agents'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              Agents ({pendingAgentsCount})
+              Pending Agents ({pendingAgentsCount})
             </button>
             <button
               onClick={() => setApprovalTab('leads')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                 approvalTab === 'leads'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              Leads ({pendingLeadsCount})
+              Pending Leads ({pendingLeadsCount})
             </button>
           </div>
 
-          {/* Table */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-100 text-slate-400 font-semibold text-[11px]">
-                  <th className="pb-3 font-medium w-8">#</th>
-                  <th className="pb-3 font-medium">Property</th>
-                  <th className="pb-3 font-medium">Location</th>
-                  <th className="pb-3 font-medium">Type</th>
-                  <th className="pb-3 font-medium">Price</th>
-                  <th className="pb-3 font-medium">Submitted</th>
-                  <th className="pb-3 font-medium">Status</th>
-                  <th className="pb-3 font-medium text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {activeTableItems.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/70 transition">
-                    <td className="py-3 text-slate-400 font-medium">{item.num}</td>
-                    <td className="py-3 pr-2">
-                      <div className="flex items-center gap-3">
-                        <img
-                          src={item.image}
-                          alt={item.title}
-                          className="w-10 h-10 rounded-lg object-cover shrink-0"
-                        />
-                        <p className="font-bold text-slate-900 text-xs line-clamp-1">{item.title}</p>
-                      </div>
-                    </td>
-                    <td className="py-3 px-2 text-slate-600 text-xs">{item.location}</td>
-                    <td className="py-3 px-2">
-                      <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[10px] font-semibold">
-                        {item.type}
-                      </span>
-                    </td>
-                    <td className="py-3 px-2 font-bold text-slate-900 text-xs">{item.price}</td>
-                    <td className="py-3 px-2 text-slate-500 text-[11px]">{item.submitted}</td>
-                    <td className="py-3 px-2">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                        {item.status}
-                      </span>
-                    </td>
-                    <td className="py-3 pl-2 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <button 
-                          onClick={() => onNavigateRoute(approvalTab === 'properties' ? '/admin/properties' : approvalTab === 'agents' ? '/admin/agents' : '/admin/leads')}
-                          className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg text-xs transition"
+          {activeTableItems.length === 0 ? (
+            <div className="py-10 text-center text-xs text-slate-500">
+              All items in this moderation queue have been reviewed.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 text-slate-400 font-semibold text-[11px]">
+                    <th className="pb-3 font-medium w-8">#</th>
+                    <th className="pb-3 font-medium">Item</th>
+                    <th className="pb-3 font-medium">Details</th>
+                    <th className="pb-3 font-medium">Submitted</th>
+                    <th className="pb-3 font-medium">Status</th>
+                    <th className="pb-3 font-medium text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {activeTableItems.map((item) => (
+                    <tr key={item.id} className="hover:bg-slate-50/70 transition">
+                      <td className="py-3 text-slate-400 font-medium">{item.num}</td>
+                      <td className="py-3 pr-2">
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={item.image}
+                            alt={item.title}
+                            className="w-9 h-9 rounded-lg object-cover shrink-0"
+                          />
+                          <p className="font-bold text-slate-900 text-xs line-clamp-1">{item.title}</p>
+                        </div>
+                      </td>
+                      <td className="py-3 px-2 text-slate-600 text-xs line-clamp-1">{item.location}</td>
+                      <td className="py-3 px-2 text-slate-500 text-[11px]">{item.submitted}</td>
+                      <td className="py-3 px-2">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                          {item.status}
+                        </span>
+                      </td>
+                      <td className="py-3 pl-2 text-right">
+                        <button
+                          onClick={() =>
+                            onNavigateRoute(
+                              approvalTab === 'properties'
+                                ? '/admin/property-approval'
+                                : approvalTab === 'agents'
+                                ? '/admin/agent-verification'
+                                : '/admin/leads'
+                            )
+                          }
+                          className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg text-xs transition cursor-pointer"
                         >
                           Review
                         </button>
-                        <button className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100">
-                          <MoreHorizontal className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
-        {/* Right Column: Recent Activity + Recent Admin Actions */}
-        <div className="lg:col-span-4 space-y-6">
-          {/* Recent Activity */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">Recent Activity</h3>
-              <button
-                onClick={() => onNavigateRoute('/admin/logs')}
-                className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1"
-              >
-                <span>View All</span>
-                <ArrowRight className="w-3 h-3" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs divide-y divide-slate-100">
-              <div className="pt-2 first:pt-0 flex items-start gap-3">
-                <div className="w-7 h-7 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5">
-                  <Building2 className="w-3.5 h-3.5" />
-                </div>
-                <div className="flex-1">
-                  <p className="font-bold text-slate-800 text-xs">New property submitted</p>
-                  <p className="text-[11px] text-slate-500">3 BHK Apartment, Sector 57</p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">2 hours ago</p>
-                </div>
-              </div>
-
-              <div className="pt-2 flex items-start gap-3">
-                <div className="w-7 h-7 rounded-full bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 mt-0.5">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                </div>
-                <div className="flex-1">
-                  <p className="font-bold text-slate-800 text-xs">Agent verification pending</p>
-                  <p className="text-[11px] text-slate-500">Rahul Properties</p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">3 hours ago</p>
-                </div>
-              </div>
-
-              <div className="pt-2 flex items-start gap-3">
-                <div className="w-7 h-7 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
-                  <Zap className="w-3.5 h-3.5" />
-                </div>
-                <div className="flex-1">
-                  <p className="font-bold text-slate-800 text-xs">New inquiry received</p>
-                  <p className="text-[11px] text-slate-500">Villa, Golf Course Road</p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">4 hours ago</p>
-                </div>
-              </div>
-
-              <div className="pt-2 flex items-start gap-3">
-                <div className="w-7 h-7 rounded-full bg-teal-50 text-teal-600 flex items-center justify-center shrink-0 mt-0.5">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                </div>
-                <div className="flex-1">
-                  <p className="font-bold text-slate-800 text-xs">Complaint resolved</p>
-                  <p className="text-[11px] text-slate-500">Incorrect pricing report</p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">5 hours ago</p>
-                </div>
-              </div>
-            </div>
+        {/* Live Recent Activity Feed (4 cols) */}
+        <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-slate-900">Recent Database Activity</h3>
+            <button
+              onClick={() => onNavigateRoute('/admin/logs')}
+              className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer"
+            >
+              <span>View All</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
           </div>
 
-          {/* Recent Admin Actions */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">Recent Admin Actions</h3>
-              <button
-                onClick={() => onNavigateRoute('/admin/logs')}
-                className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1"
-              >
-                <span>View All</span>
-                <ArrowRight className="w-3 h-3" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs divide-y divide-slate-100">
-              <div className="pt-2 first:pt-0 flex items-start gap-3">
-                <div className="w-7 h-7 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5">
-                  <Building2 className="w-3.5 h-3.5" />
+          <div className="space-y-3 text-xs divide-y divide-slate-100">
+            {recentActivity.length === 0 ? (
+              <p className="text-slate-500 py-6 text-center">No recent events yet.</p>
+            ) : (
+              recentActivity.map((ev) => (
+                <div key={ev.id} className="pt-2.5 first:pt-0 flex items-start gap-3">
+                  <div
+                    className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                      ev.icon === 'prop'
+                        ? 'bg-blue-50 text-blue-600'
+                        : ev.icon === 'lead'
+                        ? 'bg-emerald-50 text-emerald-600'
+                        : 'bg-rose-50 text-rose-600'
+                    }`}
+                  >
+                    {ev.icon === 'prop' ? (
+                      <Building2 className="w-3.5 h-3.5" />
+                    ) : ev.icon === 'lead' ? (
+                      <Zap className="w-3.5 h-3.5" />
+                    ) : (
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-bold text-slate-800 text-xs capitalize">{ev.title}</p>
+                    <p className="text-[11px] text-slate-500 truncate">{ev.subtitle}</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">{ev.time}</p>
+                  </div>
                 </div>
-                <div className="flex-1">
-                  <p className="font-bold text-slate-800 text-xs">Property approved</p>
-                  <p className="text-[11px] text-slate-500">Luxury 3 BHK Apartment</p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">1 hour ago</p>
-                </div>
-              </div>
-
-              <div className="pt-2 flex items-start gap-3">
-                <div className="w-7 h-7 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                </div>
-                <div className="flex-1">
-                  <p className="font-bold text-slate-800 text-xs">Agent verified</p>
-                  <p className="text-[11px] text-slate-500">Singh Properties</p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">3 hours ago</p>
-                </div>
-              </div>
-
-              <div className="pt-2 flex items-start gap-3">
-                <div className="w-7 h-7 rounded-full bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 mt-0.5">
-                  <Lock className="w-3.5 h-3.5" />
-                </div>
-                <div className="flex-1">
-                  <p className="font-bold text-slate-800 text-xs">Lead approved</p>
-                  <p className="text-[11px] text-slate-500">ID: #L-0254</p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">5 hours ago</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 5. Bottom Row: Platform Performance Strip matching Admin reference image */}
-      <div className="rounded-2xl bg-white border border-slate-200/80 p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="flex items-center gap-4">
-          <img
-            src="https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=200&auto=format&fit=crop&q=80"
-            alt="Performance"
-            className="w-16 h-16 rounded-xl object-cover shrink-0"
-          />
-          <div>
-            <h4 className="text-sm font-bold text-slate-900">Platform Performance</h4>
-            <p className="text-xs text-slate-500 mt-0.5 max-w-xl">
-              Your platform is growing steadily with increased user engagement and property activity across all categories.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-6 self-start md:self-center">
-          <div className="text-center">
-            <span className="text-xs font-bold text-emerald-600">+12%</span>
-            <p className="text-[10px] text-slate-400">User Growth</p>
-          </div>
-          <div className="text-center">
-            <span className="text-xs font-bold text-emerald-600">+8%</span>
-            <p className="text-[10px] text-slate-400">Property Listings</p>
-          </div>
-          <div className="text-center">
-            <span className="text-xs font-bold text-emerald-600">+18%</span>
-            <p className="text-[10px] text-slate-400">Lead Generation</p>
-          </div>
-          <div className="w-12 h-6 flex items-end">
-            <svg viewBox="0 0 50 25" className="w-full h-full">
-              <path
-                d="M 2 20 L 15 15 L 28 17 L 40 8 L 48 3"
-                fill="none"
-                stroke="#2563EB"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-            </svg>
+              ))
+            )}
           </div>
         </div>
       </div>

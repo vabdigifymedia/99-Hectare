@@ -35,9 +35,9 @@ export const AdminLeadGatekeeperView: React.FC = () => {
     setIsLoading(true);
     setError(null);
     try {
-      const res = await adminInquiriesService.list({ page_size: 100 });
-      if (res && Array.isArray(res.data)) {
-        const mapped: Inquiry[] = res.data.map((item) => ({
+      const rows = await adminInquiriesService.listAll();
+      if (Array.isArray(rows)) {
+        const mapped: Inquiry[] = rows.map((item) => ({
           id: item.id,
           user_id: item.user_id,
           name: item.name || 'Buyer',
