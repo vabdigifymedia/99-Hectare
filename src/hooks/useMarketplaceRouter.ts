@@ -10,29 +10,132 @@ export interface RouterState {
   viewMode: ViewMode;
 }
 
+const VALID_DASHBOARD_SECTIONS = new Set([
+  'overview',
+  'dashboard',
+  'profile',
+  'favourites',
+  'saved-searches',
+  'inquiries',
+  'visits',
+  'properties',
+  'notifications',
+  'reviews',
+  'reports',
+  'new-property',
+  'post-property',
+  'list-property',
+  'settings',
+]);
+
+const VALID_AGENT_SECTIONS = new Set([
+  'overview',
+  'dashboard',
+  'profile',
+  'verification',
+  'listings',
+  'leads',
+  'visits',
+  'reviews',
+  'subscription',
+  'payments',
+  'notifications',
+  'settings',
+  'help',
+]);
+
+const VALID_ADMIN_SECTIONS = new Set([
+  'overview',
+  'dashboard',
+  'users',
+  'properties',
+  'property-approval',
+  'agents',
+  'agent-verification',
+  'builders',
+  'projects',
+  'inquiries',
+  'leads',
+  'visits',
+  'reports',
+  'reviews',
+  'notifications',
+  'locations',
+  'amenities',
+  'logs',
+  'settings',
+  'subscriptions',
+  'payments',
+]);
+
 export function parseRouteFromPath(pathname: string): MarketplaceRoute {
   const clean = pathname.toLowerCase().replace(/^\/+|\/+$/g, '');
-  if (clean.startsWith('property/') || clean === 'property' || clean.startsWith('properties/') || clean === 'properties') return 'property';
-  if (clean.startsWith('insights') || clean === 'insights') return 'insights';
-  if (clean.startsWith('projects/') && clean !== 'projects') return 'project-detail';
-  if (clean.startsWith('builders/') || clean === 'builders') return 'builder-detail';
-  if (clean.startsWith('locations/') || clean === 'locations') return 'location-detail';
-  if (clean.startsWith('agents/') || clean === 'agents') return 'agent-detail';
-  
-  if (clean === 'login' || clean === 'user/login') return 'login';
+  if (clean === '' || clean === 'home') return 'home';
+
+  const parts = clean.split('/');
+
+  // Property detail & listings
+  if (clean === 'properties') return 'buy';
+  if ((clean.startsWith('property/') || clean.startsWith('properties/')) && parts[1]) return 'property';
+
+  // Insights categories and articles
+  if (clean === 'insights') return 'insights';
+  if (clean.startsWith('insights/')) {
+    if (parts[1] === 'articles' && parts[2] && getInsightBySlug(parts[2])) return 'insights';
+    if (CATEGORY_SLUG_MAP[parts[1]] || getInsightBySlug(parts[1])) return 'insights';
+    return 'not-found';
+  }
+
+  // Projects, Builders, Locations, Agents details
+  if (clean === 'projects') return 'projects';
+  if (clean.startsWith('projects/') && parts[1]) return 'project-detail';
+  if (clean.startsWith('builders/') && parts[1]) return 'builder-detail';
+  if (clean.startsWith('locations/') && parts[1]) return 'location-detail';
+  if (clean.startsWith('agents/') && parts[1]) return 'agent-detail';
+
+  // Authentication pages
+  if (clean === 'login' || clean === 'user/login' || clean === 'register' || clean === 'signup') return 'login';
   if (clean === 'agent/login' || clean === 'agent-login') return 'agent-login';
-  if (clean === 'admin/login' || clean === 'admin' || clean === 'admin-login') return 'admin';
+  if (clean === 'admin/login' || clean === 'admin-login') return 'admin';
 
-  if (clean.startsWith('agent/') || clean.startsWith('agent-') || clean === 'agent') return 'agent-dashboard';
-  if (clean.startsWith('admin/') || clean.startsWith('admin-') || clean === 'admin') return 'admin-dashboard';
-  if (clean.startsWith('dashboard') || clean.startsWith('profile') || clean === 'post-property' || clean === 'list-property') return 'dashboard';
+  // Admin Portal routes (/admin opens Admin Portal, validating nested sections)
+  if (clean === 'admin') return 'admin-dashboard';
+  if (clean.startsWith('admin/')) {
+    const sub = parts[1];
+    return sub && VALID_ADMIN_SECTIONS.has(sub) ? 'admin-dashboard' : 'not-found';
+  }
+  if (clean.startsWith('admin-')) {
+    const sub = clean.replace(/^admin-/, '');
+    return VALID_ADMIN_SECTIONS.has(sub) ? 'admin-dashboard' : 'not-found';
+  }
 
+  // Agent Portal routes
+  if (clean === 'agent') return 'agent-dashboard';
+  if (clean.startsWith('agent/')) {
+    const sub = parts[1];
+    return sub && VALID_AGENT_SECTIONS.has(sub) ? 'agent-dashboard' : 'not-found';
+  }
+  if (clean.startsWith('agent-')) {
+    const sub = clean.replace(/^agent-/, '');
+    return VALID_AGENT_SECTIONS.has(sub) ? 'agent-dashboard' : 'not-found';
+  }
+
+  // Customer Portal routes
+  if (clean === 'dashboard' || clean === 'profile' || clean === 'post-property' || clean === 'list-property') {
+    return 'dashboard';
+  }
+  if (clean.startsWith('dashboard/')) {
+    const sub = parts[1];
+    return sub && VALID_DASHBOARD_SECTIONS.has(sub) ? 'dashboard' : 'not-found';
+  }
+
+  // Public Marketplace routes
   if (clean === 'buy') return 'buy';
   if (clean === 'rent') return 'rent';
-  if (clean === 'projects') return 'projects';
   if (clean === 'commercial') return 'commercial';
   if (clean === 'land') return 'land';
-  return 'home';
+
+  return 'not-found';
 }
 
 export function parseDashboardSection(pathname: string): string {
@@ -48,6 +151,10 @@ export function parseDashboardSection(pathname: string): string {
 
 export function parseAgentSection(pathname: string): string {
   const clean = pathname.toLowerCase().replace(/^\/+|\/+$/g, '');
+  if (clean.startsWith('agent-')) {
+    const sub = clean.replace(/^agent-/, '');
+    return sub === 'dashboard' ? 'overview' : sub;
+  }
   const parts = clean.split('/');
   if (parts[0] === 'agent' && parts[1] && parts[1] !== 'dashboard') {
     return parts[1];
@@ -57,6 +164,10 @@ export function parseAgentSection(pathname: string): string {
 
 export function parseAdminSection(pathname: string): string {
   const clean = pathname.toLowerCase().replace(/^\/+|\/+$/g, '');
+  if (clean.startsWith('admin-')) {
+    const sub = clean.replace(/^admin-/, '');
+    return sub === 'dashboard' ? 'overview' : sub;
+  }
   const parts = clean.split('/');
   if (parts[0] === 'admin' && parts[1] && parts[1] !== 'dashboard') {
     return parts[1];

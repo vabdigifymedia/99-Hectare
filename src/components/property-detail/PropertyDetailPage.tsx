@@ -39,6 +39,7 @@ import { SimilarProperties } from './SimilarProperties';
 import { RecentlyViewedProperties } from './RecentlyViewedProperties';
 import { StickyContactBar } from './StickyContactBar';
 import { PropertyDetailSkeleton } from './PropertyDetailSkeleton';
+import { AppErrorState } from '../common/AppErrorState';
 
 interface PropertyDetailPageProps {
   slug: string | null;
@@ -63,6 +64,7 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
   const [property, setProperty] = useState<DetailedProperty | null>(null);
   const [similarProps, setSimilarProps] = useState<MarketplaceProperty[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadErrorStatus, setLoadErrorStatus] = useState<number | null>(null);
   const [isScheduleVisitOpen, setIsScheduleVisitOpen] = useState(false);
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);
   const [compareIds, setCompareIds] = useState<Set<string>>(new Set());
@@ -77,6 +79,7 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
     let isMounted = true;
     setLoading(true);
     setLoadError(null);
+    setLoadErrorStatus(null);
     window.scrollTo({ top: 0, behavior: 'instant' });
 
     if (!slug) {
@@ -114,7 +117,13 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
         }
       } catch (err) {
         if (isMounted) {
-          setLoadError(err instanceof ApiError && err.status !== 404 ? err.message : null);
+          if (err instanceof ApiError && err.status !== 404) {
+            setLoadError(err.message);
+            setLoadErrorStatus(err.status);
+          } else {
+            setLoadError(null);
+            setLoadErrorStatus(null);
+          }
           setProperty(null);
           setLoading(false);
         }
@@ -216,6 +225,24 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
       <div className="bg-[#fbfbfd] min-h-screen py-8">
         <PropertyDetailSkeleton />
       </div>
+    );
+  }
+
+  // Server / Network Error State (distinct from 404 Property Not Found)
+  if (!property && loadError) {
+    const variant =
+      loadErrorStatus === 0 || loadErrorStatus === 408
+        ? 'network'
+        : loadErrorStatus === 503
+        ? 'unavailable'
+        : '500';
+    return (
+      <AppErrorState
+        variant={variant}
+        description={loadError}
+        onRetry={() => window.location.reload()}
+        onNavigateHome={onNavigateHome}
+      />
     );
   }
 

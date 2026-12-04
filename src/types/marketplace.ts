@@ -18,7 +18,8 @@ export type MarketplaceRoute =
   | 'admin'
   | 'dashboard'
   | 'agent-dashboard'
-  | 'admin-dashboard';
+  | 'admin-dashboard'
+  | 'not-found';
 
 export type CommercialType = 'Office' | 'Shop' | 'Showroom' | 'Warehouse' | 'Industrial' | 'Commercial Building' | 'SCO Plot';
 export type LandType = 'Residential Plot' | 'Agricultural Land' | 'Commercial Land' | 'Farmhouse Plot' | 'Industrial Land';

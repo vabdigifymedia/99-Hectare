@@ -26,3 +26,99 @@
   background: #94a3b8;
 }
 
+/* Lightweight Construction 404 Animations */
+@keyframes craneSwing {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg); }
+}
+
+@keyframes hookBob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(8px); }
+}
+
+@keyframes excavatorArm {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-9deg); }
+}
+
+@keyframes workerMotion {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-2px) rotate(-3deg); }
+}
+
+@keyframes beaconBlink {
+  0%, 49%, 100% { opacity: 1; transform: scale(1); }
+  50%, 95% { opacity: 0.25; transform: scale(0.85); }
+}
+
+@keyframes dustFloat {
+  0% { transform: translate(0px, 0px) scale(0.8); opacity: 0; }
+  25% { opacity: 0.6; }
+  75% { opacity: 0.35; }
+  100% { transform: translate(18px, -28px) scale(1.25); opacity: 0; }
+}
+
+@keyframes digitFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+.anim-crane-swing {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: craneSwing 5.5s ease-in-out infinite;
+}
+
+.anim-hook-bob {
+  animation: hookBob 3.8s ease-in-out infinite;
+}
+
+.anim-excavator-arm {
+  transform-box: fill-box;
+  transform-origin: bottom right;
+  animation: excavatorArm 4.2s ease-in-out infinite;
+}
+
+.anim-worker-motion {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: workerMotion 2.4s ease-in-out infinite;
+}
+
+.anim-beacon-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: beaconBlink 1.5s ease-in-out infinite;
+}
+
+.anim-dust-1 {
+  animation: dustFloat 4.8s ease-out infinite;
+}
+
+.anim-dust-2 {
+  animation: dustFloat 5.6s ease-out 1.4s infinite;
+}
+
+.anim-dust-3 {
+  animation: dustFloat 4.2s ease-out 2.6s infinite;
+}
+
+.anim-digit-float {
+  animation: digitFloat 4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-crane-swing,
+  .anim-hook-bob,
+  .anim-excavator-arm,
+  .anim-worker-motion,
+  .anim-beacon-blink,
+  .anim-dust-1,
+  .anim-dust-2,
+  .anim-dust-3,
+  .anim-digit-float {
+    animation: none !important;
+    transform: none !important;
+  }
+}

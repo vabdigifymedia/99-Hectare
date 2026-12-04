@@ -35,6 +35,7 @@ import { AdminDashboardPage } from './components/dashboard/AdminDashboardPage';
 import { InsightsMainPage } from './components/insights/InsightsMainPage';
 import { MarketplaceProperty, MarketplaceProject } from './types/marketplace';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { NotFoundPage } from './components/common/NotFoundPage';
 import {
   authService,
   tokenStorage,
@@ -111,6 +112,7 @@ export default function App() {
 
   // --- Marketplace URL Router ---
   const {
+    currentPath,
     route,
     propertySlug,
     projectSlug,
@@ -629,12 +631,6 @@ export default function App() {
             to="/admin/dashboard"
             onRedirect={(path) => navigateMarketplace(path as any)}
           />
-        ) : tokenStorage.getAccess() &&
-          window.location.pathname.toLowerCase().replace(/^\/+|\/+$/g, '') === 'admin' ? (
-          <RoleRedirect
-            to={getDashboardPathForRole(getActivePortalRole(currentUser))}
-            onRedirect={(path) => navigateMarketplace(path as any)}
-          />
         ) : (
           <AdminLoginPage
             onAdminLoginSuccess={(u) => handleAuthSuccess(u, 'Admin access authorized.')}
@@ -685,9 +681,9 @@ export default function App() {
         )
       ) : route === 'admin-dashboard' ? (
         !tokenStorage.getAccess() ? (
-          <AdminLoginPage
-            onAdminLoginSuccess={(u) => handleAuthSuccess(u, 'Admin access authorized.')}
-            onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+          <RoleRedirect
+            to="/admin/login"
+            onRedirect={(path) => navigateMarketplace(path as any)}
           />
         ) : getActivePortalRole(currentUser) !== 'admin' ? (
           <RoleRedirect
@@ -703,6 +699,15 @@ export default function App() {
             footer={siteFooter}
           />
         )
+      ) : route === 'not-found' ? (
+        <NotFoundPage
+          attemptedPath={currentPath}
+          onNavigateHome={() => {
+            navigateHome();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onNavigateRoute={(path) => navigateMarketplace(path as any)}
+        />
       ) : route === 'insights' ? (
         <InsightsMainPage
           initialCategory={insightsCategory}
