@@ -273,6 +273,10 @@ async function parseResponse<T>(res: Response): Promise<T> {
         ? body.message
         : '';
 
+    if (res.status === 503) {
+      console.error('[API Service Unavailable]', { status: res.status, detail: rawMsg || body });
+      throw new ApiError(503, 'Service temporarily unavailable. Please try again in a few moments.');
+    }
     if (res.status >= 500) {
       console.error('[API Server Error]', { status: res.status, detail: rawMsg || body });
       throw new ApiError(res.status, 'Something went wrong on the server. Please try again shortly.');

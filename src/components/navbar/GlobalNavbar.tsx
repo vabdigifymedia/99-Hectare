@@ -60,6 +60,7 @@ export const GlobalNavbar: React.FC<GlobalNavbarProps> = ({
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [mobileSearchQuery, setMobileSearchQuery] = useState('');
+  const [mobileLocationOpen, setMobileLocationOpen] = useState(false);
 
   // Location State
   const [selectedLocation, setSelectedLocation] = useState<string>(() => {
@@ -472,15 +473,17 @@ export const GlobalNavbar: React.FC<GlobalNavbarProps> = ({
 
         {/* Mobile Compact Location Selector Below Navbar */}
         {showMobileSubLocation && (
-          <div className="md:hidden px-4 py-1.5 bg-slate-50/90 border-t border-slate-100 flex items-center justify-between">
-            <div className="w-full max-w-[200px]">
+          <div className="md:hidden px-4 py-1.5 bg-slate-50/90 border-t border-slate-100 flex items-center justify-between gap-2">
+            <div className="w-full max-w-[200px] min-w-0">
               <LocationSelector
                 selectedLocation={selectedLocation}
                 onLocationChange={handleLocationChange}
                 compact
+                isOpen={mobileLocationOpen}
+                onOpenChange={setMobileLocationOpen}
               />
             </div>
-            <span className="text-[10px] text-slate-400 font-medium">99 Hectares Verified</span>
+            <span className="text-[10px] text-slate-400 font-medium shrink-0">99 Hectares Verified</span>
           </div>
         )}
       </header>
@@ -491,7 +494,7 @@ export const GlobalNavbar: React.FC<GlobalNavbarProps> = ({
         onClose={() => setMobileDrawerOpen(false)}
         selectedLocation={selectedLocation}
         onOpenLocationSelector={() => {
-          // Open location selection or trigger
+          setMobileLocationOpen(true);
         }}
         onSelectMode={handleCategorySelect}
         onNavigateRoute={onNavigateRoute}

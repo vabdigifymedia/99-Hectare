@@ -112,6 +112,7 @@ export default function App() {
 
   // --- Marketplace URL Router ---
   const {
+    currentPath,
     route,
     propertySlug,
     projectSlug,
@@ -270,13 +271,13 @@ export default function App() {
       .catch(() => {});
   };
 
-  const handleAuthSuccess = (u: AuthUser, msg: string) => {
+  const handleAuthSuccess = (u: AuthUser, msg: string, redirectPath?: string) => {
     const portalRole = resolvePortalRole(u.role || tokenStorage.getRole());
     const normalizedUser: AuthUser = { ...u, role: portalRole };
     setCurrentUser(normalizedUser);
     showToast(msg);
     syncFavoritesFromBackend();
-    navigateMarketplace(getDashboardPathForRole(portalRole) as any);
+    navigateMarketplace((redirectPath || getDashboardPathForRole(portalRole)) as any);
   };
 
   const handleLogout = async () => {
@@ -491,6 +492,13 @@ export default function App() {
     Boolean(tokenStorage.getAccess()) &&
     getActivePortalRole(currentUser) === 'admin';
 
+  const isAgentWorkspaceActive =
+    route === 'agent-dashboard' &&
+    Boolean(tokenStorage.getAccess()) &&
+    getActivePortalRole(currentUser) === 'agent';
+
+  const isPortalWorkspaceActive = isAdminWorkspaceActive || isAgentWorkspaceActive;
+
   const siteFooter = (
     <Footer
       onSelectMode={(mode) => {
@@ -511,7 +519,7 @@ export default function App() {
   return (
     <div
       className={`${
-        isAdminWorkspaceActive ? 'h-screen h-[100dvh] overflow-hidden' : 'min-h-screen'
+        isPortalWorkspaceActive ? 'h-screen h-[100dvh] overflow-hidden' : 'min-h-screen'
       } bg-slate-900 text-slate-800 font-sans selection:bg-amber-400 selection:text-slate-950 flex flex-col`}
     >
       {/* Fixed Sticky Header */}
@@ -631,12 +639,6 @@ export default function App() {
             to="/admin/dashboard"
             onRedirect={(path) => navigateMarketplace(path as any)}
           />
-        ) : tokenStorage.getAccess() &&
-          window.location.pathname.toLowerCase().replace(/^\/+|\/+$/g, '') === 'admin' ? (
-          <RoleRedirect
-            to={getDashboardPathForRole(getActivePortalRole(currentUser))}
-            onRedirect={(path) => navigateMarketplace(path as any)}
-          />
         ) : (
           <AdminLoginPage
             onAdminLoginSuccess={(u) => handleAuthSuccess(u, 'Admin access authorized.')}
@@ -668,7 +670,9 @@ export default function App() {
       ) : route === 'agent-dashboard' ? (
         !tokenStorage.getAccess() ? (
           <AgentLoginPage
-            onLoginSuccess={(u) => handleAuthSuccess(u, `Welcome back, ${u.name}!`)}
+            onLoginSuccess={(u, redirectPath) =>
+              handleAuthSuccess(u, `Welcome back, ${u.name}!`, redirectPath)
+            }
             onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
           />
         ) : getActivePortalRole(currentUser) !== 'agent' ? (
@@ -683,13 +687,14 @@ export default function App() {
             onLogout={handleLogout}
             onOpenListProperty={() => setIsListModalOpen(true)}
             section={agentSection}
+            footer={siteFooter}
           />
         )
       ) : route === 'admin-dashboard' ? (
         !tokenStorage.getAccess() ? (
-          <AdminLoginPage
-            onAdminLoginSuccess={(u) => handleAuthSuccess(u, 'Admin access authorized.')}
-            onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+          <RoleRedirect
+            to="/admin/login"
+            onRedirect={(path) => navigateMarketplace(path as any)}
           />
         ) : getActivePortalRole(currentUser) !== 'admin' ? (
           <RoleRedirect
@@ -705,6 +710,15 @@ export default function App() {
             footer={siteFooter}
           />
         )
+      ) : route === 'not-found' ? (
+        <NotFoundPage
+          attemptedPath={currentPath}
+          onNavigateHome={() => {
+            navigateHome();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onNavigateRoute={(path) => navigateMarketplace(path as any)}
+        />
       ) : route === 'insights' ? (
         <InsightsMainPage
           initialCategory={insightsCategory}
@@ -828,8 +842,8 @@ export default function App() {
         </main>
       )}
 
-      {/* Footer (rendered inside Admin right column when Admin workspace is active) */}
-      {!isAdminWorkspaceActive && siteFooter}
+      {/* Footer (rendered inside Admin/Agent right column when workspace is active) */}
+      {!isPortalWorkspaceActive && siteFooter}
 
       {/* --- Global Interactive Drawers & Utility Modals --- */}
 

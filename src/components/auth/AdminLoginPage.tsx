@@ -21,14 +21,23 @@ interface AdminLoginPageProps {
   onNavigateRoute: (path: string) => void;
 }
 
+const WORKSTATION_PREF_KEY = '99h_admin_workstation_remember';
+
 export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
   onAdminLoginSuccess,
-  onNavigateRoute
+  onNavigateRoute,
 }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberMe, setRememberMe] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(WORKSTATION_PREF_KEY);
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
   const [error, setError] = useState('');
   const [loginSuccessNotice, setLoginSuccessNotice] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -80,6 +89,13 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
         setError('Access denied: This account does not have Administrator privileges.');
         return;
       }
+
+      try {
+        localStorage.setItem(WORKSTATION_PREF_KEY, String(rememberMe));
+      } catch {
+        // ignore storage error
+      }
+
       const adminUser: AuthUser = {
         name: user?.full_name || 'System Administrator',
         email: user?.email || email.trim().toLowerCase(),
@@ -87,10 +103,15 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
         phone: user?.phone || undefined,
       };
 
+      setSuccessMsg('Credentials verified. Launching Admin Command Center...');
       onAdminLoginSuccess(adminUser);
       onNavigateRoute('/admin/dashboard');
     } catch (err: any) {
-      setError(err instanceof ApiError ? err.message : 'Invalid credentials or administrative authentication failed.');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Invalid credentials or administrative authentication failed.'
+      );
     } finally {
       setIsLoading(false);
     }
@@ -197,10 +218,28 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
             <span>Return to Public Marketplace</span>
           </button>
 
-          <span className="text-[10px] font-mono tracking-widest uppercase text-amber-400 bg-amber-400/10 border border-amber-400/30 px-2.5 py-0.5 rounded">
-            RESTRICTED
-          </span>
-        </div>
+          {/* Subtle Architectural Elevation Linework */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 800 600"
+            className="absolute inset-0 w-full h-full pointer-events-none opacity-25"
+            preserveAspectRatio="none"
+          >
+            <defs>
+              <pattern id="archGrid" width="60" height="60" patternUnits="userSpaceOnUse">
+                <path d="M 60 0 L 0 0 0 60" fill="none" stroke="#93c5fd" strokeWidth="0.6" />
+              </pattern>
+            </defs>
+            <rect width="800" height="600" fill="url(#archGrid)" />
+            {/* Minimal Skyline Silhouette Accents */}
+            <path
+              d="M520 600 L520 260 L585 230 L585 600 M605 600 L605 160 L675 190 L675 600 M690 600 L690 290 L750 290 L750 600"
+              fill="none"
+              stroke="#fbbf24"
+              strokeWidth="1.2"
+              className="anim-gold-pulse"
+            />
+          </svg>
 
         {/* Admin Card */}
         <div className="bg-[#0b172d] border border-slate-700/80 rounded-3xl p-8 sm:p-10 shadow-2xl backdrop-blur-xl">
@@ -217,7 +256,6 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
                 Super Admin &amp; Subadmin governance portal
               </p>
             </div>
-          </div>
 
           {error && (
             <div className="mb-5 p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-medium flex items-center gap-2">
@@ -287,17 +325,15 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-xs text-slate-400 pt-1">
-              <label className="flex items-center gap-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="rounded border-slate-700 bg-slate-900 text-amber-400 focus:ring-amber-400"
-                />
-                <span>Remember this workstation</span>
-              </label>
-            </div>
+                {successMsg && (
+                  <div
+                    role="status"
+                    className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-start gap-2.5"
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 mt-0.5" />
+                    <span>{successMsg}</span>
+                  </div>
+                )}
 
             <button
               type="submit"
@@ -336,14 +372,55 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
             )}
           </div>
 
-        </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={rememberMe}
+                        onChange={(e) => handleRememberChange(e.target.checked)}
+                        className="w-4 h-4 rounded border-slate-300 text-[#0A1526] focus:ring-[#1853A3]"
+                      />
+                      <span>Remember This Workstation</span>
+                    </label>
+                  </div>
 
-        {/* Security Warning */}
-        <div className="mt-6 text-center text-[11px] text-slate-500 flex items-center justify-center gap-1.5">
-          <Server className="w-3.5 h-3.5 text-slate-400" />
-          <span>Session IP &amp; audit telemetries logged. Authorized personnel only.</span>
-        </div>
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-[#0A1526] via-[#122647] to-[#0A1526] hover:from-[#122647] hover:to-[#1853A3] disabled:opacity-65 text-white font-bold text-sm border border-amber-400/50 shadow-lg shadow-slate-900/15 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+                  >
+                    {isLoading ? (
+                      <>
+                        <span className="inline-block w-4 h-4 border-2 border-amber-300/35 border-t-amber-300 rounded-full animate-spin" />
+                        <span>Verifying Credentials...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-4 h-4 text-amber-400" />
+                        <span>Secure Admin Login</span>
+                        <ArrowRight className="w-4 h-4 text-amber-400" />
+                      </>
+                    )}
+                  </button>
+                </form>
 
+                {/* Role & Security Assurance */}
+                <div className="pt-4 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                  <span className="flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Authorized Administrators Only</span>
+                  </span>
+                  <span className="text-slate-400">256-bit SSL</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Compact Copyright Bar */}
+          <div className="pt-6 text-center text-[11px] text-slate-500">
+            © 2026 99 Hectares. All rights reserved.
+          </div>
+        </section>
       </div>
 
       {/* Forgot Password Modal — Email OTP Verification + Password Reset */}
@@ -545,7 +622,6 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
           </div>
         </div>
       )}
-
     </div>
   );
 };

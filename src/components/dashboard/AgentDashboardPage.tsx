@@ -8,6 +8,7 @@ interface AgentDashboardPageProps {
   onLogout?: () => void;
   onOpenListProperty?: () => void;
   section?: string;
+  footer?: React.ReactNode;
 }
 
 export const AgentDashboardPage: React.FC<AgentDashboardPageProps> = ({
@@ -15,6 +16,7 @@ export const AgentDashboardPage: React.FC<AgentDashboardPageProps> = ({
   onNavigateRoute,
   onLogout,
   section = 'overview',
+  footer,
 }) => {
   return (
     <AgentPortalLayout
@@ -22,11 +24,7 @@ export const AgentDashboardPage: React.FC<AgentDashboardPageProps> = ({
       currentSection={section}
       onNavigateRoute={onNavigateRoute}
       onLogout={onLogout}
-      onSwitchPortal={(portal) => {
-        if (portal === 'USER') onNavigateRoute('/dashboard');
-        else if (portal === 'ADMIN') onNavigateRoute('/admin/dashboard');
-        else onNavigateRoute('/agent/dashboard');
-      }}
+      footer={footer}
     />
   );
 };
