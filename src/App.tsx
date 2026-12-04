@@ -35,6 +35,7 @@ import { AdminDashboardPage } from './components/dashboard/AdminDashboardPage';
 import { InsightsMainPage } from './components/insights/InsightsMainPage';
 import { MarketplaceProperty, MarketplaceProject } from './types/marketplace';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { NotFoundPage } from './components/common/NotFoundPage';
 import { syncOfficialInquiryPhoneFromBackend } from './utils/officialContact';
 import {
   authService,

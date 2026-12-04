@@ -122,7 +122,7 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
                 setSimilarProps(mapped);
               }
             })
-            .catch(() => {});
+            .catch(() => { });
           return;
         }
       } catch (err) {
@@ -221,7 +221,7 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
         title: property.title,
         text: `Explore ${property.title} in ${property.locality}, ${property.city} on 99 HECTARES`,
         url: window.location.href,
-      }).catch(() => {});
+      }).catch(() => { });
     } else {
       navigator.clipboard.writeText(window.location.href);
       setCopiedShare(true);
@@ -244,8 +244,8 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
       loadErrorStatus === 0 || loadErrorStatus === 408
         ? 'network'
         : loadErrorStatus === 503
-        ? 'unavailable'
-        : '500';
+          ? 'unavailable'
+          : '500';
     return (
       <AppErrorState
         variant={variant}
@@ -317,7 +317,7 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
   return (
     <div className="bg-[#fbfbfd] min-h-screen pb-36 sm:pb-44 pb-[calc(10rem+env(safe-area-inset-bottom))]" data-purpose="property-detail-page">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
-        
+
         {/* Section 1: Breadcrumb Navigation */}
         <nav aria-label="Breadcrumb" className="mb-6 flex items-center flex-wrap gap-1.5 text-xs text-slate-500">
           <button
@@ -367,10 +367,10 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
 
         {/* Master Content Layout: 2 Columns on Desktop */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          
+
           {/* Main Content Column (8 cols) */}
           <div className="lg:col-span-8 space-y-8 min-w-0">
-            
+
             {/* Section 3 & 4: Property Summary & Key Actions */}
             <PropertySummary
               property={property}
@@ -511,7 +511,7 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
 
           {/* Right Aside Sidebar: Agent Profile & Direct Enquiry (4 cols) */}
           <div className="lg:col-span-4 space-y-6 lg:sticky lg:top-24">
-            
+
             {/* Section 15: Agent / Owner Card */}
             <AgentCard
               property={property}
@@ -563,7 +563,7 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
           onToggleSave={onToggleSaveProperty}
           compareIds={compareIds}
           onToggleCompare={handleToggleCompare}
-          onQuickView={onQuickViewProperty || (() => {})}
+          onQuickView={onQuickViewProperty || (() => { })}
           onSelectProperty={(p) => {
             if (p.slug) {
               onNavigateRoute(`/property/${p.slug}`);
@@ -580,7 +580,7 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
           onToggleSave={onToggleSaveProperty}
           compareIds={compareIds}
           onToggleCompare={handleToggleCompare}
-          onQuickView={onQuickViewProperty || (() => {})}
+          onQuickView={onQuickViewProperty || (() => { })}
           onSelectProperty={(p) => {
             if (p.slug) {
               onNavigateRoute(`/property/${p.slug}`);
