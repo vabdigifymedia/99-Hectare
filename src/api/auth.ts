@@ -89,11 +89,16 @@ export const authService = {
   // ── Password reset flow ─────────────────────────────────────────────────
 
   /** Step 1: request a password-reset OTP. */
-  requestPasswordReset(data: ForgotPasswordRequest): Promise<ApiResponse<null>> {
-    return http.post<null>('/api/v1/auth/forgot-password/request', data, { public: true });
+  requestPasswordReset(data: ForgotPasswordRequest): Promise<ApiResponse<{ email?: string } | null>> {
+    return http.post<{ email?: string } | null>('/api/v1/auth/forgot-password/request', data, { public: true });
   },
 
-  /** Step 2: confirm new password with OTP. */
+  /** Step 2: verify the password-reset OTP received on email before resetting password. */
+  verifyPasswordResetOtp(data: VerifyOTPRequest): Promise<ApiResponse<{ verified: boolean } | null>> {
+    return http.post<{ verified: boolean } | null>('/api/v1/auth/forgot-password/verify', data, { public: true });
+  },
+
+  /** Step 3: confirm new password with verified OTP. */
   confirmPasswordReset(data: ResetPasswordRequest): Promise<ApiResponse<null>> {
     return http.post<null>('/api/v1/auth/forgot-password/confirm', data, { public: true });
   },

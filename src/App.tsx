@@ -35,7 +35,7 @@ import { AdminDashboardPage } from './components/dashboard/AdminDashboardPage';
 import { InsightsMainPage } from './components/insights/InsightsMainPage';
 import { MarketplaceProperty, MarketplaceProject } from './types/marketplace';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
-import { NotFoundPage } from './components/common/NotFoundPage';
+import { syncOfficialInquiryPhoneFromBackend } from './utils/officialContact';
 import {
   authService,
   tokenStorage,
@@ -218,6 +218,7 @@ export default function App() {
 
   // Sync session & favorites with backend on initial load if token exists
   useEffect(() => {
+    syncOfficialInquiryPhoneFromBackend(true);
     const token = tokenStorage.getAccess();
     if (token) {
       authService

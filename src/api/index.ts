@@ -102,6 +102,12 @@ export type {
   PropertyRejectRequest,
   AdminUserListParams,
   AdminPropertyListParams,
+  PlatformSettingsResponse,
+  PlatformSettingsUpdateRequest,
+  AdminMeResponse,
+  SubadminResponse,
+  SubadminCreateRequest,
+  SubadminUpdateRequest,
 } from './types';
 
 // ── Service objects ───────────────────────────────────────────────────────────
@@ -125,4 +131,6 @@ export {
   adminBuildersService,
   adminInquiriesService,
   adminReportsService,
+  adminSettingsService,
+  adminSubadminsService,
 } from './admin';

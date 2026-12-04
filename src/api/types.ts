@@ -841,3 +841,57 @@ export interface AdminPropertyListParams {
   page?: number;
   page_size?: number;
 }
+
+export interface PlatformSettingsResponse {
+  official_inquiry_phone: string | null;
+  updated_at?: string | null;
+}
+
+export interface PlatformSettingsUpdateRequest {
+  official_inquiry_phone: string | null;
+}
+
+export interface AdminMeResponse {
+  id: number;
+  user_id: number;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  admin_level: string;
+  department: string | null;
+  is_active: boolean;
+  is_super_admin: boolean;
+  last_login_at: string | null;
+  created_at: string;
+}
+
+export interface SubadminResponse {
+  id: number;
+  user_id: number;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  admin_level: string;
+  department: string | null;
+  is_active: boolean;
+  is_super_admin: boolean;
+  last_login_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SubadminCreateRequest {
+  full_name: string;
+  email: string;
+  password: string;
+  phone?: string | null;
+  department?: string | null;
+  admin_level?: 'SUB_ADMIN' | 'MODERATOR';
+}
+
+export interface SubadminUpdateRequest {
+  full_name?: string | null;
+  department?: string | null;
+  admin_level?: 'SUB_ADMIN' | 'MODERATOR';
+  is_active?: boolean;
+}

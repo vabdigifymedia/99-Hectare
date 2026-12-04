@@ -25,6 +25,12 @@ import type {
   PropertyRejectRequest,
   InquiryAdminActionRequest,
   ReportResolveRequest,
+  PlatformSettingsResponse,
+  PlatformSettingsUpdateRequest,
+  AdminMeResponse,
+  SubadminResponse,
+  SubadminCreateRequest,
+  SubadminUpdateRequest,
 } from './types';
 
 // ---------------------------------------------------------------------------
@@ -249,6 +255,58 @@ export const adminReportsService = {
 };
 
 // ---------------------------------------------------------------------------
+// Platform Settings (Public + Admin)
+// ---------------------------------------------------------------------------
+
+export const adminSettingsService = {
+  /** Public settings read for all visitors/users/agents (GET /api/v1/settings/public). */
+  getPublic(): Promise<ApiResponse<PlatformSettingsResponse>> {
+    return http.get<PlatformSettingsResponse>('/api/v1/settings/public', undefined, { public: true });
+  },
+
+  /** Admin read of platform settings (GET /api/v1/admin/settings). */
+  getAdmin(): Promise<ApiResponse<PlatformSettingsResponse>> {
+    return http.get<PlatformSettingsResponse>('/api/v1/admin/settings');
+  },
+
+  /** Persist platform settings globally in backend DB (PUT /api/v1/admin/settings). */
+  update(data: PlatformSettingsUpdateRequest): Promise<ApiResponse<PlatformSettingsResponse>> {
+    return http.put<PlatformSettingsResponse>('/api/v1/admin/settings', data);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Superadmin & Subadmins
+// ---------------------------------------------------------------------------
+
+export const adminSubadminsService = {
+  /** Current logged-in admin profile & privileges (GET /api/v1/admin/me). */
+  me(): Promise<ApiResponse<AdminMeResponse>> {
+    return http.get<AdminMeResponse>('/api/v1/admin/me');
+  },
+
+  /** List all admin/subadmin accounts — Superadmin only (GET /api/v1/admin/subadmins). */
+  list(): Promise<ApiResponse<SubadminResponse[]>> {
+    return http.get<SubadminResponse[]>('/api/v1/admin/subadmins');
+  },
+
+  /** Create a new subadmin account — Superadmin only (POST /api/v1/admin/subadmins). */
+  create(data: SubadminCreateRequest): Promise<ApiResponse<SubadminResponse>> {
+    return http.post<SubadminResponse>('/api/v1/admin/subadmins', data);
+  },
+
+  /** Update subadmin status or department — Superadmin only (PATCH /api/v1/admin/subadmins/{id}). */
+  update(id: number, data: SubadminUpdateRequest): Promise<ApiResponse<SubadminResponse>> {
+    return http.patch<SubadminResponse>(`/api/v1/admin/subadmins/${id}`, data);
+  },
+
+  /** Delete subadmin account — Superadmin only (DELETE /api/v1/admin/subadmins/{id}). */
+  remove(id: number): Promise<ApiResponse<null>> {
+    return http.delete<null>(`/api/v1/admin/subadmins/${id}`);
+  },
+};
+
+// ---------------------------------------------------------------------------
 // Unified admin service export
 // ---------------------------------------------------------------------------
 
@@ -259,4 +317,6 @@ export const adminService = {
   builders: adminBuildersService,
   inquiries: adminInquiriesService,
   reports: adminReportsService,
+  settings: adminSettingsService,
+  subadmins: adminSubadminsService,
 };
