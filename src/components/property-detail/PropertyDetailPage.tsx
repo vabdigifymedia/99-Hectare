@@ -33,6 +33,7 @@ import { PropertyDocuments } from './PropertyDocuments';
 import { AgentCard } from './AgentCard';
 import { EnquiryForm } from './EnquiryForm';
 import { ScheduleVisitModal } from './ScheduleVisitModal';
+import { ContactAgentModal } from '../marketplace/ContactAgentModal';
 import { PropertyReviews } from './PropertyReviews';
 import { SimilarProperties } from './SimilarProperties';
 import { RecentlyViewedProperties } from './RecentlyViewedProperties';
@@ -63,6 +64,7 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
   const [similarProps, setSimilarProps] = useState<MarketplaceProperty[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isScheduleVisitOpen, setIsScheduleVisitOpen] = useState(false);
+  const [isContactModalOpen, setIsContactModalOpen] = useState(false);
   const [compareIds, setCompareIds] = useState<Set<string>>(new Set());
   const [recentlyViewed, setRecentlyViewed] = useState<MarketplaceProperty[]>([]);
   const [copiedShare, setCopiedShare] = useState(false);
@@ -189,10 +191,8 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
     });
   };
 
-  const scrollToEnquiry = () => {
-    if (enquiryRef.current) {
-      enquiryRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
+  const openEnquiryModal = () => {
+    setIsContactModalOpen(true);
   };
 
   const handleShare = () => {
@@ -338,7 +338,7 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
               property={property}
               isSaved={isSaved}
               onToggleSave={handleToggleSave}
-              onContactAgent={scrollToEnquiry}
+              onContactAgent={openEnquiryModal}
               onScheduleVisit={() => setIsScheduleVisitOpen(true)}
               onOpenEmiCalculator={onOpenEmiCalculator}
             />
@@ -402,7 +402,7 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
                   </button>
 
                   <button
-                    onClick={scrollToEnquiry}
+                    onClick={openEnquiryModal}
                     className="px-6 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-semibold border border-white/20 transition-all flex items-center justify-center gap-2"
                   >
                     <PhoneCall className="w-4 h-4 text-emerald-400" />
@@ -420,7 +420,7 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
             {/* Section 15: Agent / Owner Card */}
             <AgentCard
               property={property}
-              onSendEnquiry={scrollToEnquiry}
+              onSendEnquiry={openEnquiryModal}
             />
 
             {/* Section 16: Enquiry Form / Lead Capture */}
@@ -499,7 +499,7 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
       {/* Section 21: Sticky Contact Bar (Desktop float on scroll + Mobile fixed bottom) */}
       <StickyContactBar
         property={property}
-        onContactAgent={scrollToEnquiry}
+        onContactAgent={openEnquiryModal}
         onScheduleVisit={() => setIsScheduleVisitOpen(true)}
         isSaved={isSaved}
         onToggleSave={handleToggleSave}
@@ -511,6 +511,14 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
         isOpen={isScheduleVisitOpen}
         onClose={() => setIsScheduleVisitOpen(false)}
       />
+
+      {/* In-place Contact / Send Inquiry Modal (centered viewport overlay, no page jump) */}
+      {isContactModalOpen && property && (
+        <ContactAgentModal
+          item={property}
+          onClose={() => setIsContactModalOpen(false)}
+        />
+      )}
     </div>
   );
 };

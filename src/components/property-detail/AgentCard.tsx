@@ -11,6 +11,11 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import { DetailedProperty, PropertyAgent } from '../../types/marketplace';
+import {
+  hasOfficialInquiryContact,
+  openOfficialCall,
+  openOfficialWhatsApp,
+} from '../../utils/officialContact';
 
 interface AgentCardProps {
   property: DetailedProperty;
@@ -18,11 +23,11 @@ interface AgentCardProps {
 }
 
 const defaultAgent: PropertyAgent = {
-  name: 'Rohit Sharma',
-  agency: 'Prime Estates Advisory Group',
-  role: 'Certified Partner Agent',
-  phone: '+91 98101 23456',
-  whatsapp: '919810123456',
+  name: '99 Hectare Advisor Desk',
+  agency: '99 HECTARES Verified Desk',
+  role: 'Certified Property Advisor',
+  phone: '',
+  whatsapp: '',
   rating: 4.8,
   reviewsCount: 84,
   activeListings: 128,
@@ -34,17 +39,14 @@ const defaultAgent: PropertyAgent = {
 
 export const AgentCard: React.FC<AgentCardProps> = ({ property, onSendEnquiry }) => {
   const agent: PropertyAgent = property.agent || defaultAgent;
+  const officialContactReady = hasOfficialInquiryContact();
 
   const handleCall = () => {
-    window.location.href = `tel:${agent.phone.replace(/\s+/g, '')}`;
+    openOfficialCall();
   };
 
   const handleWhatsApp = () => {
-    const rawNumber = agent.whatsapp.replace(/\D/g, '');
-    const text = encodeURIComponent(
-      `Hello ${agent.name}, I am contacting you regarding "${property.title}" in ${property.locality}, ${property.city} (ID: ${property.id}). Could you share the brochure and schedule a site visit?`
-    );
-    window.open(`https://wa.me/${rawNumber}?text=${text}`, '_blank');
+    openOfficialWhatsApp(property.title, property.id);
   };
 
   return (
@@ -110,17 +112,21 @@ export const AgentCard: React.FC<AgentCardProps> = ({ property, onSendEnquiry })
         <div className="grid grid-cols-2 gap-2.5">
           <button
             onClick={handleCall}
+            disabled={!officialContactReady}
             id="btn-agent-call"
-            className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold shadow-xs transition-colors"
+            title={officialContactReady ? 'Call 99 Hectare Inquiry Desk' : 'Official helpline number not configured yet'}
+            className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold shadow-xs transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <Phone className="w-4 h-4 text-emerald-600" />
-            <span>Call Agent</span>
+            <span>Call Inquiry Desk</span>
           </button>
 
           <button
             onClick={handleWhatsApp}
+            disabled={!officialContactReady}
             id="btn-agent-whatsapp"
-            className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100/80 text-emerald-800 text-xs font-semibold shadow-xs transition-colors"
+            title={officialContactReady ? 'WhatsApp 99 Hectare Inquiry Desk' : 'Official WhatsApp number not configured yet'}
+            className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100/80 text-emerald-800 text-xs font-semibold shadow-xs transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <MessageCircle className="w-4 h-4 text-emerald-600" />
             <span>WhatsApp</span>

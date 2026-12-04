@@ -52,7 +52,7 @@ export const EnquiryForm: React.FC<EnquiryFormProps> = ({ property, onScheduleVi
         await visitsService.create({
           property_id: propIdNum,
           requested_date: nextDate.toISOString(),
-          user_notes: `Requested visit along with inquiry from ${name.trim()} (${mobile.trim()})`,
+          user_notes: 'Site visit requested via property enquiry form',
         });
       }
       setLeadCode(code);

@@ -17,6 +17,7 @@ import { AdminReportsView } from './AdminReportsView';
 import { AdminSubscriptionsView } from './AdminSubscriptionsView';
 import { AdminLocationsView } from './AdminLocationsView';
 import { AdminActionLogsView } from './AdminActionLogsView';
+import { AdminSettingsView } from './AdminSettingsView';
 import { 
   LayoutDashboard, 
   Users, 
@@ -377,8 +378,13 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
                 onNavigateRoute={onNavigateRoute}
               />
             )}
+            {currentSection === 'settings' && (
+              <AdminSettingsView
+                onNavigateRoute={onNavigateRoute}
+              />
+            )}
             {/* Fallbacks for subroutes */}
-            {['property-approval', 'agent-verification', 'builders', 'projects', 'inquiries', 'visits', 'reviews', 'payments', 'notifications', 'amenities', 'settings'].includes(currentSection) && (
+            {['property-approval', 'agent-verification', 'builders', 'projects', 'inquiries', 'visits', 'reviews', 'payments', 'notifications', 'amenities'].includes(currentSection) && (
               <div className="bg-white rounded-2xl border border-slate-200/90 p-8 text-center space-y-4">
                 <h3 className="text-lg font-bold text-slate-800 capitalize">{currentSection.replace('-', ' ')}</h3>
                 <p className="text-xs text-slate-500 max-w-md mx-auto">

@@ -11,7 +11,8 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import { AuthUser } from '../../types';
-import { authService, ApiError } from '../../api';
+import { authService, ApiError, tokenStorage } from '../../api';
+import { resolvePortalRole } from '../../utils/authRole';
 
 interface AdminLoginPageProps {
   onAdminLoginSuccess: (user: AuthUser) => void;
@@ -60,11 +61,17 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
         : await authService.login({ email: email.trim().toLowerCase(), password });
 
       const user = res.data?.user;
+      const portalRole = resolvePortalRole(res.data?.role || user?.role);
+      if (portalRole !== 'admin') {
+        tokenStorage.clear();
+        setError('Access denied: This account does not have Administrator privileges.');
+        return;
+      }
       const adminUser: AuthUser = {
         name: user?.full_name || fullName || 'System Administrator',
         email: user?.email || email,
         role: 'admin',
-        phone: user?.phone || '+91 99999 00000',
+        phone: user?.phone || undefined,
       };
 
       onAdminLoginSuccess(adminUser);

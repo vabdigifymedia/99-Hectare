@@ -15,6 +15,11 @@ import {
 import { MarketplaceProperty } from '../../types/marketplace';
 import { agentsService, AgentResponse } from '../../api';
 import { mapPropertyResponseToMarketplace } from '../../utils/propertyAdapter';
+import {
+  hasOfficialInquiryContact,
+  openOfficialCall,
+  openOfficialWhatsApp,
+} from '../../utils/officialContact';
 
 interface AgentDetailPageProps {
   slug: string | null;
@@ -89,8 +94,7 @@ export const AgentDetailPage: React.FC<AgentDetailPageProps> = ({
   const agentName = apiAgent?.user?.full_name || apiAgent?.agency_name || 'Verified Advisor';
   const agency = apiAgent?.agency_name || '99 HECTARES Partner Advisory';
   const reraId = apiAgent?.rera_registration_number || 'RERA Verified';
-  const phone = apiAgent?.phone || '+91 98111 22334';
-  const whatsapp = apiAgent?.phone || '+91 98111 22334';
+  const officialContactReady = hasOfficialInquiryContact();
   const activeCount = apiAgent?.active_listings_count ?? agentProperties.length;
   const experience = apiAgent?.experience_years ?? 5;
   const rating = apiAgent?.rating ?? 4.8;
@@ -146,22 +150,26 @@ export const AgentDetailPage: React.FC<AgentDetailPageProps> = ({
             </div>
 
             <div className="flex items-center gap-3 self-stretch md:self-auto">
-              <a
-                href={`tel:${phone}`}
-                className="flex-1 md:flex-none px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-sm transition"
+              <button
+                type="button"
+                disabled={!officialContactReady}
+                onClick={() => openOfficialCall()}
+                title={officialContactReady ? 'Call 99 Hectare Inquiry Desk' : 'Official helpline number not configured yet'}
+                className="flex-1 md:flex-none px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
               >
                 <PhoneCall className="w-3.5 h-3.5" />
-                <span>Call Agent</span>
-              </a>
-              <a
-                href={`https://wa.me/${whatsapp.replace(/\D/g, '')}`}
-                target="_blank"
-                rel="noreferrer"
-                className="flex-1 md:flex-none px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-sm transition"
+                <span>Call Inquiry Desk</span>
+              </button>
+              <button
+                type="button"
+                disabled={!officialContactReady}
+                onClick={() => openOfficialWhatsApp(agentName, apiAgent?.id)}
+                title={officialContactReady ? 'WhatsApp 99 Hectare Inquiry Desk' : 'Official WhatsApp number not configured yet'}
+                className="flex-1 md:flex-none px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
               >
                 <MessageSquare className="w-3.5 h-3.5" />
                 <span>WhatsApp</span>
-              </a>
+              </button>
             </div>
           </div>
 

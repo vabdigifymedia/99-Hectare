@@ -17,8 +17,9 @@ import {
   EyeOff
 } from 'lucide-react';
 import { AuthUser } from '../../types';
-import { authService, ApiError } from '../../api';
+import { authService, ApiError, tokenStorage } from '../../api';
 import { GoogleAuthButton } from '../common/GoogleAuthButton';
+import { resolvePortalRole, getDashboardPathForRole } from '../../utils/authRole';
 
 interface AgentLoginPageProps {
   onLoginSuccess: (user: AuthUser) => void;
@@ -126,14 +127,20 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
       const cleanPhone = phone.replace(/\D/g, '');
       const res = await authService.verifyOtp({ identifier: cleanPhone, otp: entered, role: 'agent' });
       const user = res.data?.user;
+      const portalRole = resolvePortalRole(res.data?.role || user?.role);
+      if (portalRole === 'user') {
+        tokenStorage.clear();
+        setError('This account is registered as a Customer account, not an Agent Partner. Please sign in via Customer Login.');
+        return;
+      }
       const agentUser: AuthUser = {
         name: user?.full_name || 'Agent Partner',
         email: user?.email || `${cleanPhone}@99hectares.com`,
-        role: 'agent',
+        role: portalRole,
         phone: user?.phone || `+91 ${cleanPhone}`,
       };
       onLoginSuccess(agentUser);
-      onNavigateRoute('/agent/dashboard');
+      onNavigateRoute(getDashboardPathForRole(portalRole));
     } catch (err: any) {
       setError(err instanceof ApiError ? err.message : 'Invalid OTP. Please check and try again.');
     } finally {
@@ -190,14 +197,20 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
           });
 
       const user = res.data?.user;
+      const portalRole = resolvePortalRole(res.data?.role || user?.role);
+      if (portalRole === 'user') {
+        tokenStorage.clear();
+        setError('This account is registered as a Customer account, not an Agent Partner. Please sign in via Customer Login.');
+        return;
+      }
       const agentUser: AuthUser = {
         name: user?.full_name || fullName || 'Agent Partner',
         email: user?.email || email,
-        role: 'agent',
+        role: portalRole,
         phone: user?.phone || undefined,
       };
       onLoginSuccess(agentUser);
-      onNavigateRoute('/agent/dashboard');
+      onNavigateRoute(getDashboardPathForRole(portalRole));
     } catch (err: any) {
       setError(err instanceof ApiError ? err.message : 'Authentication failed. Please verify credentials.');
     } finally {

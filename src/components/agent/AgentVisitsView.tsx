@@ -50,8 +50,8 @@ export const AgentVisitsView: React.FC = () => {
           property_id: v.property_id,
           property_title: v.property?.title || `Property #${v.property_id}`,
           property_location: v.property?.address || v.property?.locality?.name || 'Site Visit',
-          user_name: v.user?.full_name || `Buyer #${v.user_id}`,
-          user_phone: v.user?.phone || '',
+          user_name: `Visitor Ref #VST-${v.id}`,
+          user_phone: 'Protected · Coordinated via 99 Hectare Desk',
           requested_date: v.requested_date,
           visit_date: v.confirmed_date || v.requested_date,
           time_slot: new Date(v.confirmed_date || v.requested_date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -216,8 +216,8 @@ export const AgentVisitsView: React.FC = () => {
 
                     <div>
                       <span className="text-[10px] text-slate-400 block font-semibold">VISITOR CONTACT</span>
-                      <p className="font-bold text-slate-900 mt-0.5">{visit.user_name || 'Verified Investor'}</p>
-                      <p className="text-slate-500 text-[11px]">{visit.user_phone || '+91 98765 43210'}</p>
+                      <p className="font-bold text-slate-900 mt-0.5">{visit.user_name || `Visitor Ref #VST-${visit.id}`}</p>
+                      <p className="text-slate-500 text-[11px]">{visit.user_phone || 'Protected · Coordinated via 99 Hectare Desk'}</p>
                     </div>
                   </div>
 

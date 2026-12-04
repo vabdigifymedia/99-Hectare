@@ -50,6 +50,26 @@ import {
   mapProjectResponseToHomeProject,
 } from './utils/propertyAdapter';
 import { useUserLocation } from './hooks/useUserLocation';
+import {
+  resolvePortalRole,
+  getDashboardPathForRole,
+  getActivePortalRole,
+} from './utils/authRole';
+
+const RoleRedirect: React.FC<{ to: string; onRedirect: (path: string) => void }> = ({
+  to,
+  onRedirect,
+}) => {
+  useEffect(() => {
+    onRedirect(to);
+  }, [to, onRedirect]);
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-600 text-sm font-medium">
+      Redirecting to your dashboard...
+    </div>
+  );
+};
 
 export default function App() {
   const { userLocation, setManualLocation } = useUserLocation();
@@ -249,9 +269,12 @@ export default function App() {
   };
 
   const handleAuthSuccess = (u: AuthUser, msg: string) => {
-    setCurrentUser(u);
+    const portalRole = resolvePortalRole(u.role || tokenStorage.getRole());
+    const normalizedUser: AuthUser = { ...u, role: portalRole };
+    setCurrentUser(normalizedUser);
     showToast(msg);
     syncFavoritesFromBackend();
+    navigateMarketplace(getDashboardPathForRole(portalRole) as any);
   };
 
   const handleLogout = async () => {
@@ -548,26 +571,63 @@ export default function App() {
           }}
         />
       ) : route === 'login' ? (
-        <ErrorBoundary fallbackTitle="User Login Interface Error">
+        tokenStorage.getAccess() ? (
+          <RoleRedirect
+            to={getDashboardPathForRole(getActivePortalRole(currentUser))}
+            onRedirect={(path) => navigateMarketplace(path as any)}
+          />
+        ) : (
+          <ErrorBoundary fallbackTitle="User Login Interface Error">
+            <UserLoginPage
+              onLoginSuccess={(u) => handleAuthSuccess(u, `Welcome back, ${u.name}!`)}
+              onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+            />
+          </ErrorBoundary>
+        )
+      ) : route === 'agent-login' ? (
+        tokenStorage.getAccess() && getActivePortalRole(currentUser) === 'agent' ? (
+          <RoleRedirect
+            to="/agent/dashboard"
+            onRedirect={(path) => navigateMarketplace(path as any)}
+          />
+        ) : (
+          <ErrorBoundary fallbackTitle="Agent Login Interface Error">
+            <AgentLoginPage
+              onLoginSuccess={(u) => handleAuthSuccess(u, `Welcome back, ${u.name}!`)}
+              onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+            />
+          </ErrorBoundary>
+        )
+      ) : route === 'admin' ? (
+        tokenStorage.getAccess() && getActivePortalRole(currentUser) === 'admin' ? (
+          <RoleRedirect
+            to="/admin/dashboard"
+            onRedirect={(path) => navigateMarketplace(path as any)}
+          />
+        ) : tokenStorage.getAccess() &&
+          window.location.pathname.toLowerCase().replace(/^\/+|\/+$/g, '') === 'admin' ? (
+          <RoleRedirect
+            to={getDashboardPathForRole(getActivePortalRole(currentUser))}
+            onRedirect={(path) => navigateMarketplace(path as any)}
+          />
+        ) : (
+          <AdminLoginPage
+            onAdminLoginSuccess={(u) => handleAuthSuccess(u, 'Admin access authorized.')}
+            onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+          />
+        )
+      ) : route === 'dashboard' ? (
+        !tokenStorage.getAccess() ? (
           <UserLoginPage
             onLoginSuccess={(u) => handleAuthSuccess(u, `Welcome back, ${u.name}!`)}
             onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
           />
-        </ErrorBoundary>
-      ) : route === 'agent-login' ? (
-        <ErrorBoundary fallbackTitle="Agent Login Interface Error">
-          <AgentLoginPage
-            onLoginSuccess={(u) => handleAuthSuccess(u, `Welcome back, ${u.name}!`)}
-            onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+        ) : getActivePortalRole(currentUser) !== 'user' ? (
+          <RoleRedirect
+            to={getDashboardPathForRole(getActivePortalRole(currentUser))}
+            onRedirect={(path) => navigateMarketplace(path as any)}
           />
-        </ErrorBoundary>
-      ) : route === 'admin' ? (
-        <AdminLoginPage
-          onAdminLoginSuccess={(u) => handleAuthSuccess(u, 'Admin access authorized.')}
-          onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
-        />
-      ) : route === 'dashboard' ? (
-        tokenStorage.getAccess() ? (
+        ) : (
           <UserDashboardPage
             currentUser={currentUser}
             savedPropertyIds={savedPropertyIds}
@@ -577,14 +637,19 @@ export default function App() {
             onOpenListProperty={() => setIsListModalOpen(true)}
             section={dashboardSection}
           />
-        ) : (
-          <UserLoginPage
+        )
+      ) : route === 'agent-dashboard' ? (
+        !tokenStorage.getAccess() ? (
+          <AgentLoginPage
             onLoginSuccess={(u) => handleAuthSuccess(u, `Welcome back, ${u.name}!`)}
             onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
           />
-        )
-      ) : route === 'agent-dashboard' ? (
-        tokenStorage.getAccess() && tokenStorage.getRole()?.toLowerCase() === 'agent' ? (
+        ) : getActivePortalRole(currentUser) !== 'agent' ? (
+          <RoleRedirect
+            to={getDashboardPathForRole(getActivePortalRole(currentUser))}
+            onRedirect={(path) => navigateMarketplace(path as any)}
+          />
+        ) : (
           <AgentDashboardPage
             currentUser={currentUser}
             onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
@@ -592,24 +657,24 @@ export default function App() {
             onOpenListProperty={() => setIsListModalOpen(true)}
             section={agentSection}
           />
-        ) : (
-          <AgentLoginPage
-            onLoginSuccess={(u) => handleAuthSuccess(u, `Welcome back, ${u.name}!`)}
-            onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
-          />
         )
       ) : route === 'admin-dashboard' ? (
-        tokenStorage.getAccess() && tokenStorage.getRole()?.toLowerCase() === 'admin' ? (
+        !tokenStorage.getAccess() ? (
+          <AdminLoginPage
+            onAdminLoginSuccess={(u) => handleAuthSuccess(u, 'Admin access authorized.')}
+            onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+          />
+        ) : getActivePortalRole(currentUser) !== 'admin' ? (
+          <RoleRedirect
+            to={getDashboardPathForRole(getActivePortalRole(currentUser))}
+            onRedirect={(path) => navigateMarketplace(path as any)}
+          />
+        ) : (
           <AdminDashboardPage
             currentUser={currentUser}
             onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
             onLogout={handleLogout}
             section={adminSection}
-          />
-        ) : (
-          <AdminLoginPage
-            onAdminLoginSuccess={(u) => handleAuthSuccess(u, 'Admin access authorized.')}
-            onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
           />
         )
       ) : route === 'insights' ? (
@@ -801,8 +866,15 @@ export default function App() {
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
         onLoginSuccess={(user) => {
-          setCurrentUser(user);
-          showToast(`Welcome back, ${user.name}!`);
+          handleAuthSuccess(
+            {
+              name: user.name,
+              email: user.email,
+              phone: user.phone,
+              role: user.role || 'user',
+            },
+            `Welcome back, ${user.name}!`
+          );
         }}
       />
 

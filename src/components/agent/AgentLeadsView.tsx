@@ -44,9 +44,9 @@ export const AgentLeadsView: React.FC<AgentLeadsViewProps> = ({ onNavigateRoute 
         const mapped: Inquiry[] = rows.map((item) => ({
           id: item.id,
           user_id: item.user_id,
-          user_name: item.name || 'Buyer',
-          user_email: item.email || '',
-          user_phone: item.phone || '',
+          user_name: `Verified Buyer #INQ-${item.id}`,
+          user_email: 'protected@99hectare.desk',
+          user_phone: 'Desk Coordinated',
           property_id: item.property_id || undefined,
           property_title: item.property?.title,
           agent_id: item.agent_id || undefined,
@@ -193,13 +193,11 @@ export const AgentLeadsView: React.FC<AgentLeadsViewProps> = ({ onNavigateRoute 
                       {/* Name display: Masked vs Unmasked */}
                       <div className="flex items-center gap-3">
                         <span className="text-base font-bold text-slate-900">
-                          {isApproved ? inquiry.name : '•••••••• ••••••••'}
+                          {`Verified Buyer #INQ-${inquiry.id}`}
                         </span>
-                        {!isApproved && (
-                          <span className="text-[10px] font-medium text-amber-700 bg-amber-100 px-2 py-0.5 rounded">
-                            Masked Buyer
-                          </span>
-                        )}
+                        <span className="text-[10px] font-medium text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
+                          {isApproved ? 'Desk Approved' : 'Privacy Protected'}
+                        </span>
                       </div>
 
                       {/* Property or Project context */}
@@ -215,15 +213,15 @@ export const AgentLeadsView: React.FC<AgentLeadsViewProps> = ({ onNavigateRoute 
                       </p>
                     </div>
 
-                    {/* Contact Details Grid */}
+                    {/* Contact Details Grid (Personal PII masked from agent/owner UI) */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs">
                       <div className="flex items-center gap-2 text-slate-600">
                         <Phone className="w-3.5 h-3.5 text-slate-400" />
-                        <span>{isApproved ? inquiry.phone : '+91 ••••• •••••'}</span>
+                        <span>+91 ••••• ••••• (99 Hectare Desk)</span>
                       </div>
                       <div className="flex items-center gap-2 text-slate-600">
                         <Mail className="w-3.5 h-3.5 text-slate-400" />
-                        <span>{isApproved ? inquiry.email : '••••••••••••@••••.com'}</span>
+                        <span>••••••@99hectare.desk</span>
                       </div>
                     </div>
                   </div>
@@ -231,21 +229,9 @@ export const AgentLeadsView: React.FC<AgentLeadsViewProps> = ({ onNavigateRoute 
                   {/* Actions & CRM Pipeline Stage */}
                   <div className="flex flex-col sm:flex-row md:flex-col items-end justify-between gap-3 border-t md:border-t-0 pt-3 md:pt-0 shrink-0">
                     {isApproved ? (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <a
-                          href={`tel:${inquiry.phone}`}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition"
-                        >
-                          <Phone className="w-3.5 h-3.5" />
-                          <span>Direct Call</span>
-                        </a>
-                        <a
-                          href={`mailto:${inquiry.email}`}
-                          className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
-                        >
-                          <Mail className="w-3.5 h-3.5" />
-                          <span>Email</span>
-                        </a>
+                      <div className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold border border-emerald-200 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Admin Approved Lead</span>
                       </div>
                     ) : (
                       <button
@@ -254,7 +240,7 @@ export const AgentLeadsView: React.FC<AgentLeadsViewProps> = ({ onNavigateRoute 
                         className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-400 text-xs font-medium flex items-center gap-1.5 cursor-not-allowed border border-slate-200"
                       >
                         <Lock className="w-3.5 h-3.5" />
-                        <span>Contact Info Locked</span>
+                        <span>Pending Desk Moderation</span>
                       </button>
                     )}
 

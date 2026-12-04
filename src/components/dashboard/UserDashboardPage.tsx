@@ -24,11 +24,6 @@ export const UserDashboardPage: React.FC<UserDashboardPageProps> = ({
       currentUser={currentUser}
       onLogout={onLogout}
       onNavigateRoute={onNavigateRoute}
-      onSwitchPortal={(portal) => {
-        if (portal === 'AGENT') onNavigateRoute('/agent/dashboard');
-        else if (portal === 'ADMIN') onNavigateRoute('/admin/dashboard');
-        else onNavigateRoute('/dashboard');
-      }}
     />
   );
 };

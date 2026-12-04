@@ -39,16 +39,13 @@ import {
   ChevronRight,
   Menu,
   X,
-  LogOut,
-  Briefcase,
-  Shield
+  LogOut
 } from 'lucide-react';
 
 interface UserDashboardLayoutProps {
   currentSection?: string;
   currentUser?: AuthUser | null;
   onNavigateRoute: (route: string) => void;
-  onSwitchPortal?: (portal: 'USER' | 'AGENT' | 'ADMIN') => void;
   onLogout?: () => void;
 }
 
@@ -131,21 +128,7 @@ export const UserDashboardLayout: React.FC<UserDashboardLayoutProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-slate-400">Switch workspace:</span>
-            <button
-              onClick={() => onSwitchPortal ? onSwitchPortal('AGENT') : onNavigateRoute('/agent/dashboard')}
-              className="px-2.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-blue-400 font-semibold transition flex items-center gap-1 cursor-pointer"
-            >
-              <Briefcase className="w-3.5 h-3.5" />
-              <span>Agent Portal</span>
-            </button>
-            <button
-              onClick={() => onSwitchPortal ? onSwitchPortal('ADMIN') : onNavigateRoute('/admin/dashboard')}
-              className="px-2.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-400 font-semibold transition flex items-center gap-1 cursor-pointer"
-            >
-              <Shield className="w-3.5 h-3.5" />
-              <span>Admin Portal</span>
-            </button>
+            <span className="text-slate-400">Verified Customer Portal</span>
           </div>
         </div>
       </div>

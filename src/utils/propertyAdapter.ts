@@ -204,8 +204,8 @@ export function mapPropertyDetailToDetailed(res: PropertyDetailResponse): Detail
           reviewsCount: res.agent.reviews_count || 24,
           activeListings: res.agent.active_listings_count || 12,
           responseTime: 'Within 30 minutes',
-          phone: res.agent.phone || '+91 98101 23456',
-          whatsapp: res.agent.phone ? res.agent.phone.replace(/\D/g, '') : '+919810123456',
+          phone: '',
+          whatsapp: '',
           avatar:
             res.agent.profile_image ||
             'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=256&q=80',
@@ -221,8 +221,8 @@ export function mapPropertyDetailToDetailed(res: PropertyDetailResponse): Detail
           reviewsCount: 8,
           activeListings: 1,
           responseTime: 'Within 1 hour',
-          phone: res.owner.phone || '+91 98101 23456',
-          whatsapp: res.owner.phone ? res.owner.phone.replace(/\D/g, '') : '+919810123456',
+          phone: '',
+          whatsapp: '',
           avatar:
             'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80',
           experienceYears: 1,

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   X, 
   Send, 
@@ -11,11 +11,11 @@ import {
   ShieldCheck,
   Building
 } from 'lucide-react';
-import { MarketplaceProperty, MarketplaceProject } from '../../types/marketplace';
+import { MarketplaceProperty, MarketplaceProject, DetailedProperty } from '../../types/marketplace';
 import { inquiriesService, visitsService, tokenStorage, ApiError } from '../../api';
 
 interface ContactAgentModalProps {
-  item: MarketplaceProperty | MarketplaceProject | null;
+  item: MarketplaceProperty | MarketplaceProject | DetailedProperty | null;
   onClose: () => void;
 }
 
@@ -23,26 +23,42 @@ export const ContactAgentModal: React.FC<ContactAgentModalProps> = ({
   item,
   onClose,
 }) => {
-  if (!item) return null;
-
-  const isProject = 'configurations' in item;
-  const title = isProject ? item.name : item.title;
-  const image = isProject ? item.image : item.images[0];
-  const locationStr = `${item.location}, ${item.city}`;
+  const isProject = Boolean(item && 'configurations' in item);
+  const title = item ? (isProject ? (item as MarketplaceProject).name : (item as MarketplaceProperty).title) : '';
+  const image = item ? (isProject ? (item as MarketplaceProject).image : (item as MarketplaceProperty).images[0]) : '';
+  const locationStr = item ? `${item.location || ''}, ${item.city || ''}`.replace(/^,\s*|,\s*$/g, '') : '';
 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [visitDate, setVisitDate] = useState('');
-  const [message, setMessage] = useState(
-    `Hello, I am interested in ${title}. Please share more details and arrange a site visit.`
-  );
+  const [message, setMessage] = useState('');
   const [needLoanHelp, setNeedLoanHelp] = useState(true);
   const [isInstantCallback, setIsInstantCallback] = useState(true);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [inquiryId, setInquiryId] = useState('');
+
+  useEffect(() => {
+    if (!item) return;
+    setIsSubmitted(false);
+    setError('');
+    setMessage(`Hello, I am interested in ${title}. Please share more details and arrange a site visit.`);
+    try {
+      const saved = localStorage.getItem('99h_user');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed?.name && !fullName) setFullName(parsed.name);
+        if (parsed?.phone && !phone) setPhone(parsed.phone);
+        if (parsed?.email && !email) setEmail(parsed.email);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [item?.id, title]);
+
+  if (!item) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,7 +86,7 @@ export const ContactAgentModal: React.FC<ContactAgentModalProps> = ({
         await visitsService.create({
           property_id: idNum,
           requested_date: new Date(visitDate).toISOString(),
-          user_notes: `Requested by ${fullName.trim()} (${phone.trim()})`,
+          user_notes: 'Visit requested via 99 Hectare Inquiry Desk',
         });
       }
 
@@ -130,7 +146,7 @@ export const ContactAgentModal: React.FC<ContactAgentModalProps> = ({
                   Enquiry Successfully Sent!
                 </h3>
                 <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto">
-                  Our certified relationship manager and the property owner/builder have been notified.
+                  Our certified 99 Hectare relationship desk has logged your inquiry and will coordinate with the listing representative.
                 </p>
               </div>
 

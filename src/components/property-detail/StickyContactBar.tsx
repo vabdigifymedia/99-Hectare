@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Phone, MessageCircle, Calendar, Send, ShieldCheck, Heart } from 'lucide-react';
 import { DetailedProperty } from '../../types/marketplace';
+import {
+  hasOfficialInquiryContact,
+  openOfficialCall,
+  openOfficialWhatsApp,
+} from '../../utils/officialContact';
 
 interface StickyContactBarProps {
   property: DetailedProperty;
@@ -33,17 +38,14 @@ export const StickyContactBar: React.FC<StickyContactBarProps> = ({
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
+  const officialContactReady = hasOfficialInquiryContact();
+
   const handleCall = () => {
-    const phone = property.agent?.phone || '+919810123456';
-    window.location.href = `tel:${phone.replace(/\s+/g, '')}`;
+    openOfficialCall();
   };
 
   const handleWhatsApp = () => {
-    const rawNumber = (property.agent?.whatsapp || '919810123456').replace(/\D/g, '');
-    const text = encodeURIComponent(
-      `Hello, I am inquiring about "${property.title}" (${property.priceDisplay}) at ${property.locality}, ${property.city}. ID: ${property.id}`
-    );
-    window.open(`https://wa.me/${rawNumber}?text=${text}`, '_blank');
+    openOfficialWhatsApp(property.title, property.id);
   };
 
   const thumbnail = property.images && property.images[0]
@@ -106,8 +108,10 @@ export const StickyContactBar: React.FC<StickyContactBarProps> = ({
 
             <button
               onClick={handleCall}
+              disabled={!officialContactReady}
               id="sticky-btn-call"
-              className="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              title={officialContactReady ? 'Call 99 Hectare Inquiry Desk' : 'Official helpline number not configured yet'}
+              className="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <Phone className="w-4 h-4 text-emerald-600" />
               <span>Call</span>
@@ -115,8 +119,10 @@ export const StickyContactBar: React.FC<StickyContactBarProps> = ({
 
             <button
               onClick={handleWhatsApp}
+              disabled={!officialContactReady}
               id="sticky-btn-whatsapp"
-              className="px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              title={officialContactReady ? 'WhatsApp 99 Hectare Inquiry Desk' : 'Official WhatsApp number not configured yet'}
+              className="px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <MessageCircle className="w-4 h-4 text-emerald-600" />
               <span>WhatsApp</span>
@@ -161,16 +167,18 @@ export const StickyContactBar: React.FC<StickyContactBarProps> = ({
           <div className="flex items-center gap-2 flex-shrink-0">
             <button
               onClick={handleCall}
-              className="p-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 active:bg-slate-100"
-              title="Call"
+              disabled={!officialContactReady}
+              className="p-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 active:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed"
+              title={officialContactReady ? 'Call 99 Hectare Inquiry Desk' : 'Official helpline number not configured yet'}
             >
               <Phone className="w-4 h-4 text-emerald-600" />
             </button>
 
             <button
               onClick={handleWhatsApp}
-              className="p-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 active:bg-emerald-100"
-              title="WhatsApp"
+              disabled={!officialContactReady}
+              className="p-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 active:bg-emerald-100 disabled:opacity-45 disabled:cursor-not-allowed"
+              title={officialContactReady ? 'WhatsApp 99 Hectare Inquiry Desk' : 'Official WhatsApp number not configured yet'}
             >
               <MessageCircle className="w-4 h-4 text-emerald-600" />
             </button>

@@ -157,7 +157,7 @@ export const AgentOverviewView: React.FC<AgentOverviewViewProps> = ({
     const st = badgeStyleForLead(l.status);
     return {
       id: `L-${l.id}`,
-      name: l.name || `Buyer #${l.user_id}`,
+      name: `Buyer Lead #INQ-${l.id}`,
       interest: l.property?.title || `Property #${l.property_id || ''}`,
       time: new Date(l.created_at).toLocaleDateString(),
       badge: st.badge,
@@ -173,9 +173,9 @@ export const AgentOverviewView: React.FC<AgentOverviewViewProps> = ({
       date: String(d.getDate()),
       month: d.toLocaleDateString('en-US', { month: 'short' }).toUpperCase(),
       property: v.property?.title || `Property #${v.property_id}`,
-      location: v.user_notes || 'Site Visit',
+      location: 'Coordinated Site Visit',
       time: d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      lead: v.user?.full_name || `Visitor #${v.user_id}`,
+      lead: `Visitor Ref #VST-${v.id}`,
       status: v.status,
     };
   });

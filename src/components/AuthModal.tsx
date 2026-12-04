@@ -2,11 +2,12 @@ import React, { useState } from 'react';
 import { X, User, Phone, Mail, CheckCircle2, ShieldCheck, AlertCircle } from 'lucide-react';
 import { authService, ApiError } from '../api';
 import { GoogleAuthButton } from './common/GoogleAuthButton';
+import { resolvePortalRole } from '../utils/authRole';
 
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onLoginSuccess: (user: { name: string; email: string; phone?: string }) => void;
+  onLoginSuccess: (user: { name: string; email: string; phone?: string; role?: 'user' | 'agent' | 'admin' }) => void;
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -69,6 +70,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         name: user?.full_name || name || 'User',
         email: user?.email || `${cleanPhone}@99hectares.com`,
         phone: user?.phone || `+91 ${cleanPhone}`,
+        role: resolvePortalRole(res.data?.role || user?.role),
       });
       onClose();
     } catch (err: any) {
@@ -102,6 +104,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         name: user?.full_name || name || email.split('@')[0],
         email: user?.email || email,
         phone: user?.phone || undefined,
+        role: resolvePortalRole(res.data?.role || user?.role),
       });
       onClose();
     } catch (err: any) {
@@ -334,6 +337,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 name: u?.full_name || 'User',
                 email: u?.email || 'user@99hectares.com',
                 phone: u?.phone || undefined,
+                role: resolvePortalRole(data.role || u?.role),
               });
               onClose();
             }}

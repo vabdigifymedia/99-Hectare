@@ -89,37 +89,43 @@ export const UserProfileView: React.FC<UserProfileViewProps> = () => {
 
       <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
         {/* Profile Header Banner */}
-        <div className="h-28 bg-gradient-to-r from-slate-900 via-slate-800 to-blue-900 relative">
-          <div className="absolute -bottom-10 left-6 flex items-end gap-4">
-            <div className="relative group">
+        <div className="h-28 sm:h-32 bg-gradient-to-r from-slate-900 via-slate-800 to-blue-900" />
+
+        {/* Profile Identity Row (non-overlapping across mobile, tablet & desktop) */}
+        <div className="px-6 sm:px-8 pb-6 border-b border-slate-100">
+          <div className="flex flex-col sm:flex-row sm:items-end gap-4 -mt-10 sm:-mt-12">
+            <div className="relative group w-20 h-20 sm:w-24 sm:h-24 shrink-0">
               <img
                 src={avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80'}
                 alt={fullName}
-                className="w-20 h-20 rounded-2xl object-cover border-4 border-white shadow-md bg-white"
+                className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-4 border-white shadow-md bg-white"
               />
               <button
                 type="button"
+                aria-label="Update profile photo"
                 onClick={() => {
                   const newUrl = prompt('Enter image URL for your profile avatar:');
                   if (newUrl) setAvatarUrl(newUrl);
                 }}
-                className="absolute inset-0 bg-slate-900/50 rounded-2xl flex items-center justify-center opacity-0 group-hover:opacity-100 transition text-white"
+                className="absolute inset-0 bg-slate-900/50 rounded-2xl flex items-center justify-center opacity-0 group-hover:opacity-100 transition text-white cursor-pointer"
               >
                 <Camera className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="mb-2">
-              <div className="flex items-center gap-2">
-                <h3 className="text-lg font-bold text-slate-900">{fullName || 'Account User'}</h3>
+            <div className="sm:pt-12 flex-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
+                  {fullName || 'Account User'}
+                </h3>
                 {user?.is_verified && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full border border-emerald-200">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-emerald-50 text-emerald-700 px-2.5 py-0.5 rounded-full border border-emerald-200 shrink-0">
                     <ShieldCheck className="w-3 h-3" />
                     <span>Verified Account</span>
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-500 capitalize">
+              <p className="text-xs text-slate-500 capitalize mt-0.5">
                 {user?.role || 'buyer'}{user?.created_at ? ` · Member since ${new Date(user.created_at).getFullYear()}` : ''}
               </p>
             </div>
@@ -127,7 +133,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = () => {
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSave} className="pt-16 p-6 sm:p-8 space-y-6">
+        <form onSubmit={handleSave} className="p-6 sm:p-8 space-y-6">
           {error && (
             <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 text-rose-600" />

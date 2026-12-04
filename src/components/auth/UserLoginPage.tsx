@@ -16,6 +16,7 @@ import {
 import { AuthUser } from '../../types';
 import { authService, ApiError } from '../../api';
 import { GoogleAuthButton } from '../common/GoogleAuthButton';
+import { resolvePortalRole, getDashboardPathForRole } from '../../utils/authRole';
 
 interface UserLoginPageProps {
   onLoginSuccess: (user: AuthUser) => void;
@@ -124,14 +125,15 @@ export const UserLoginPage: React.FC<UserLoginPageProps> = ({
       const cleanPhone = phone.replace(/\D/g, '');
       const res = await authService.verifyOtp({ identifier: cleanPhone, otp: entered, role: 'buyer' });
       const user = res.data?.user;
+      const portalRole = resolvePortalRole(res.data?.role || user?.role);
       const authUser: AuthUser = {
         name: user?.full_name || 'Verified User',
         email: user?.email || `${cleanPhone}@99hectares.com`,
-        role: 'user',
+        role: portalRole,
         phone: user?.phone || `+91 ${cleanPhone}`,
       };
       onLoginSuccess(authUser);
-      onNavigateRoute('/dashboard');
+      onNavigateRoute(getDashboardPathForRole(portalRole));
     } catch (err: any) {
       setError(err instanceof ApiError ? err.message : 'Invalid OTP. Please check and try again.');
     } finally {
@@ -188,14 +190,15 @@ export const UserLoginPage: React.FC<UserLoginPageProps> = ({
           });
 
       const user = res.data?.user;
+      const portalRole = resolvePortalRole(res.data?.role || user?.role);
       const authUser: AuthUser = {
         name: user?.full_name || fullName || 'Verified User',
         email: user?.email || email,
-        role: (user?.role as any) || 'user',
+        role: portalRole,
         phone: user?.phone || undefined,
       };
       onLoginSuccess(authUser);
-      onNavigateRoute('/dashboard');
+      onNavigateRoute(getDashboardPathForRole(portalRole));
     } catch (err: any) {
       setError(err instanceof ApiError ? err.message : 'Authentication failed. Please verify credentials.');
     } finally {
@@ -430,19 +433,15 @@ export const UserLoginPage: React.FC<UserLoginPageProps> = ({
                   role="buyer"
                   onSuccess={(data) => {
                     const u = data.user;
-                    const authRole = (data.role || u?.role || 'buyer').toLowerCase();
+                    const portalRole = resolvePortalRole(data.role || u?.role);
                     const authUser: AuthUser = {
                       name: u?.full_name || 'User',
                       email: u?.email || 'user@99hectares.com',
-                      role: authRole === 'agent' ? 'agent' : 'user',
+                      role: portalRole,
                       phone: u?.phone || undefined,
                     };
                     onLoginSuccess(authUser);
-                    if (authRole === 'agent') {
-                      onNavigateRoute('/agent/dashboard');
-                    } else {
-                      onNavigateRoute('/');
-                    }
+                    onNavigateRoute(getDashboardPathForRole(portalRole));
                   }}
                   onError={(errMsg) => setError(errMsg)}
                 />
@@ -502,19 +501,15 @@ export const UserLoginPage: React.FC<UserLoginPageProps> = ({
                   role="buyer"
                   onSuccess={(data) => {
                     const u = data.user;
-                    const authRole = (data.role || u?.role || 'buyer').toLowerCase();
+                    const portalRole = resolvePortalRole(data.role || u?.role);
                     const authUser: AuthUser = {
                       name: u?.full_name || 'User',
                       email: u?.email || 'user@99hectares.com',
-                      role: authRole === 'agent' ? 'agent' : 'user',
+                      role: portalRole,
                       phone: u?.phone || undefined,
                     };
                     onLoginSuccess(authUser);
-                    if (authRole === 'agent') {
-                      onNavigateRoute('/agent/dashboard');
-                    } else {
-                      onNavigateRoute('/');
-                    }
+                    onNavigateRoute(getDashboardPathForRole(portalRole));
                   }}
                   onError={(errMsg) => setError(errMsg)}
                 />

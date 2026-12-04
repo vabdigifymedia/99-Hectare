@@ -83,7 +83,7 @@ export const ScheduleVisitModal: React.FC<ScheduleVisitModalProps> = ({
       await visitsService.create({
         property_id: propIdNum,
         requested_date: `${selectedDate}T10:00:00`,
-        user_notes: `Requested by ${name.trim()} (${phone.trim()}), slot: ${selectedTime}, type: ${visitType}`,
+        user_notes: `Preferred slot: ${selectedTime}, format: ${visitType}`,
       });
 
       await inquiriesService.create({
