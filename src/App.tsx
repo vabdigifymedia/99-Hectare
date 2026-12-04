@@ -484,9 +484,34 @@ export default function App() {
     handleToggleSaveProperty(item.id);
   };
 
+  const isAdminWorkspaceActive =
+    route === 'admin-dashboard' &&
+    Boolean(tokenStorage.getAccess()) &&
+    getActivePortalRole(currentUser) === 'admin';
+
+  const siteFooter = (
+    <Footer
+      onSelectMode={(mode) => {
+        handleSelectMode(mode);
+        const path = `/${mode.toLowerCase()}` as any;
+        navigateMarketplace(path);
+      }}
+      onSelectCity={(cityName) => {
+        navigateMarketplace(`/locations/${cityName.toLowerCase()}`);
+      }}
+      onOpenEmiCalculator={() => setIsEmiModalOpen(true)}
+      onOpenGuide={(guideId) => setActiveGuideId(guideId)}
+      onOpenAbout={() => setIsAboutModalOpen(true)}
+      onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
+    />
+  );
+
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-800 font-sans selection:bg-amber-400 selection:text-slate-950 flex flex-col">
-      
+    <div
+      className={`${
+        isAdminWorkspaceActive ? 'h-screen h-[100dvh] overflow-hidden' : 'min-h-screen'
+      } bg-slate-900 text-slate-800 font-sans selection:bg-amber-400 selection:text-slate-950 flex flex-col`}
+    >
       {/* Fixed Sticky Header */}
       <Header
         activeMode={
@@ -675,6 +700,7 @@ export default function App() {
             onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
             onLogout={handleLogout}
             section={adminSection}
+            footer={siteFooter}
           />
         )
       ) : route === 'insights' ? (
@@ -800,21 +826,8 @@ export default function App() {
         </main>
       )}
 
-      {/* Footer */}
-      <Footer
-        onSelectMode={(mode) => {
-          handleSelectMode(mode);
-          const path = `/${mode.toLowerCase()}` as any;
-          navigateMarketplace(path);
-        }}
-        onSelectCity={(cityName) => {
-          navigateMarketplace(`/locations/${cityName.toLowerCase()}`);
-        }}
-        onOpenEmiCalculator={() => setIsEmiModalOpen(true)}
-        onOpenGuide={(guideId) => setActiveGuideId(guideId)}
-        onOpenAbout={() => setIsAboutModalOpen(true)}
-        onNavigateRoute={(path, params) => navigateMarketplace(path as any, params)}
-      />
+      {/* Footer (rendered inside Admin right column when Admin workspace is active) */}
+      {!isAdminWorkspaceActive && siteFooter}
 
       {/* --- Global Interactive Drawers & Utility Modals --- */}
 

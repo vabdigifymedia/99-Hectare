@@ -7,6 +7,7 @@ interface AdminDashboardPageProps {
   onNavigateRoute: (path: string) => void;
   onLogout?: () => void;
   section?: string;
+  footer?: React.ReactNode;
 }
 
 export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
@@ -14,6 +15,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   onNavigateRoute,
   onLogout,
   section = 'overview',
+  footer,
 }) => {
   return (
     <AdminPortalLayout
@@ -21,6 +23,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       currentSection={section}
       onNavigateRoute={onNavigateRoute}
       onLogout={onLogout}
+      footer={footer}
     />
   );
 };

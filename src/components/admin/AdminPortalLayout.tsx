@@ -59,6 +59,7 @@ interface AdminPortalLayoutProps {
   currentSection?: string;
   onNavigateRoute: (route: string, params?: Record<string, string>) => void;
   onLogout?: () => void;
+  footer?: React.ReactNode;
 }
 
 export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
@@ -66,6 +67,7 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
   currentSection = 'overview',
   onNavigateRoute,
   onLogout,
+  footer,
 }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -161,89 +163,88 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F6F9] flex flex-col font-sans">
-      {/* Top Admin Status Bar (Switch Workspace removed) */}
-      <div className="bg-[#050B14] text-slate-300 px-4 py-2 text-xs border-b border-slate-800/80 z-30">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-            <span className="font-semibold text-slate-200">Admin Governance Active:</span>
-            <span className="font-bold text-amber-400">{adminName}</span>
-            {adminEmail && <span className="text-slate-400">({adminEmail})</span>}
+    <div className="flex-1 min-h-0 w-full overflow-hidden bg-[#F4F6F9] flex font-sans">
+      {/* Left Fixed/Stationary Dark Sidebar within Admin Workspace */}
+      <aside className="hidden lg:flex w-64 shrink-0 h-full bg-[#0A1526] text-white flex-col border-r border-slate-800/60">
+        {/* Fixed Brand Header */}
+        <div className="shrink-0 p-5 pb-4 border-b border-slate-800/60">
+          <div className="flex items-center gap-2 cursor-pointer" onClick={() => onNavigateRoute('/')}>
+            <span className="text-xl font-black tracking-tight text-white">99 HECTARES</span>
           </div>
+          <p className="text-[11px] text-slate-400 font-medium mt-0.5 tracking-wide">Admin Portal</p>
+        </div>
 
-          <div className="flex items-center gap-2 text-[11px] text-slate-400">
-            <span>Verified Administrator Workspace</span>
+        {/* Independently Scrollable Navigation Links */}
+        <nav className="p-3 flex-1 min-h-0 space-y-0.5 overflow-y-auto custom-scrollbar">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = currentSection === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => onNavigateRoute(item.path)}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition cursor-pointer ${
+                  isActive
+                    ? 'bg-[#1853A3] text-white font-semibold shadow-xs'
+                    : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                  <span>{item.label}</span>
+                </div>
+
+                {item.badge && (
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                    isActive ? 'bg-blue-400 text-slate-900' : 'bg-slate-800 text-slate-300'
+                  }`}>
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Bottom Super Admin Profile Card */}
+        <div className="shrink-0 p-3 mt-auto border-t border-slate-800/60">
+          <div className="flex items-center justify-between p-2 rounded-xl bg-slate-900/80 border border-slate-800">
+            <div className="flex items-center gap-2.5 overflow-hidden">
+              <img
+                src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80"
+                alt={adminName}
+                className="w-9 h-9 rounded-full object-cover border border-slate-700 shrink-0"
+              />
+              <div className="overflow-hidden">
+                <p className="text-xs font-bold text-white truncate">{adminName}</p>
+                <p className="text-[10px] text-slate-400 truncate">Super Admin</p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
           </div>
         </div>
-      </div>
+      </aside>
 
-      <div className="flex flex-1">
-        {/* Left Dark Sidebar matching Admin reference image */}
-        <aside className="w-64 bg-[#0A1526] text-white flex flex-col shrink-0 min-h-screen border-r border-slate-800/60 hidden lg:flex">
-          {/* Brand Header */}
-          <div className="p-5 pb-4 border-b border-slate-800/60">
-            <div className="flex items-center gap-2 cursor-pointer" onClick={() => onNavigateRoute('/')}>
-              <span className="text-xl font-black tracking-tight text-white">99 HECTARES</span>
+      {/* Right Column: Top Bar + Admin Header + Independently Scrollable Main Content & Aligned Footer */}
+      <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
+        {/* Top Admin Status Bar */}
+        <div className="shrink-0 bg-[#050B14] text-slate-300 px-4 py-2 text-xs border-b border-slate-800/80 z-20">
+          <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0" />
+              <span className="font-semibold text-slate-200 shrink-0">Admin Governance Active:</span>
+              <span className="font-bold text-amber-400 truncate">{adminName}</span>
+              {adminEmail && <span className="text-slate-400 hidden sm:inline truncate">({adminEmail})</span>}
             </div>
-            <p className="text-[11px] text-slate-400 font-medium mt-0.5 tracking-wide">Admin Portal</p>
-          </div>
 
-          {/* Navigation Links (Scrollable with all 20 options) */}
-          <nav className="p-3 flex-1 space-y-0.5 overflow-y-auto max-h-[calc(100vh-220px)] custom-scrollbar">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const isActive = currentSection === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => onNavigateRoute(item.path)}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition ${
-                    isActive
-                      ? 'bg-[#1853A3] text-white font-semibold shadow-xs'
-                      : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                    <span>{item.label}</span>
-                  </div>
-
-                  {item.badge && (
-                    <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                      isActive ? 'bg-blue-400 text-slate-900' : 'bg-slate-800 text-slate-300'
-                    }`}>
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Bottom Super Admin Profile Card */}
-          <div className="p-3 mt-auto border-t border-slate-800/60">
-            <div className="flex items-center justify-between p-2 rounded-xl bg-slate-900/80 border border-slate-800">
-              <div className="flex items-center gap-2.5 overflow-hidden">
-                <img
-                  src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80"
-                  alt={adminName}
-                  className="w-9 h-9 rounded-full object-cover border border-slate-700 shrink-0"
-                />
-                <div className="overflow-hidden">
-                  <p className="text-xs font-bold text-white truncate">{adminName}</p>
-                  <p className="text-[10px] text-slate-400 truncate">Super Admin</p>
-                </div>
-              </div>
-              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            <div className="flex items-center gap-2 text-[11px] text-slate-400 shrink-0">
+              <span>Verified Administrator Workspace</span>
             </div>
           </div>
-        </aside>
+        </div>
 
-        {/* Main Content Area */}
-        <div className="flex-1 flex flex-col min-w-0">
-          {/* Top Bar matching Admin reference image */}
-          <header className="bg-white border-b border-slate-200/90 px-6 py-3.5 flex items-center justify-between sticky top-0 z-20 shadow-xs">
+        {/* Top Bar matching Admin reference image */}
+        <header className="shrink-0 bg-white border-b border-slate-200/90 px-6 py-3.5 flex items-center justify-between z-20 shadow-xs">
             {/* Mobile Menu Button */}
             <button
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
@@ -318,38 +319,53 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
             </div>
           </header>
 
-          {/* Mobile Sidebar Overlay */}
-          {isMobileMenuOpen && (
-            <div className="lg:hidden fixed inset-0 z-40 bg-black/50 flex">
-              <aside className="w-64 bg-[#0A1526] text-white flex flex-col h-full p-4 overflow-y-auto">
-                <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-                  <span className="text-lg font-black text-white">99 HECTARES</span>
-                  <button onClick={() => setIsMobileMenuOpen(false)} className="text-slate-400">
-                    <X className="w-5 h-5" />
-                  </button>
+        {/* Mobile Sidebar Overlay */}
+        {isMobileMenuOpen && (
+          <div className="lg:hidden fixed inset-0 z-50 bg-black/50 flex">
+            <aside className="w-64 bg-[#0A1526] text-white flex flex-col h-full overflow-hidden">
+              <div className="shrink-0 p-4 pb-3 flex items-center justify-between border-b border-slate-800">
+                <div>
+                  <span className="text-lg font-black text-white block">99 HECTARES</span>
+                  <span className="text-[10px] text-slate-400 font-medium">Admin Portal</span>
                 </div>
-                <nav className="mt-4 space-y-1">
-                  {NAV_ITEMS.map((item) => (
+                <button onClick={() => setIsMobileMenuOpen(false)} className="text-slate-400 hover:text-white p-1">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <nav className="flex-1 min-h-0 overflow-y-auto p-3 space-y-0.5 custom-scrollbar">
+                {NAV_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = currentSection === item.id;
+                  return (
                     <button
                       key={item.id}
                       onClick={() => {
                         setIsMobileMenuOpen(false);
                         onNavigateRoute(item.path);
                       }}
-                      className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs text-slate-300 hover:bg-slate-800"
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition ${
+                        isActive
+                          ? 'bg-[#1853A3] text-white font-semibold'
+                          : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                      }`}
                     >
-                      <span>{item.label}</span>
+                      <div className="flex items-center gap-3">
+                        <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                        <span>{item.label}</span>
+                      </div>
                       {item.badge && <span className="text-[10px] bg-slate-800 px-1.5 py-0.5 rounded">{item.badge}</span>}
                     </button>
-                  ))}
-                </nav>
-              </aside>
-              <div className="flex-1" onClick={() => setIsMobileMenuOpen(false)} />
-            </div>
-          )}
+                  );
+                })}
+              </nav>
+            </aside>
+            <div className="flex-1" onClick={() => setIsMobileMenuOpen(false)} />
+          </div>
+        )}
 
-          {/* Main Dashboard Views */}
-          <main className="flex-1 p-6 sm:p-8 max-w-[1440px] w-full mx-auto">
+        {/* Independently Scrollable Main Dashboard Content & Aligned Footer */}
+        <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col">
+          <div className="p-6 sm:p-8 max-w-[1440px] w-full mx-auto flex-1">
             {currentSection === 'overview' && (
               <AdminOverviewView
                 onNavigateRoute={onNavigateRoute}
@@ -444,8 +460,9 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
                 </div>
               </div>
             )}
-          </main>
-        </div>
+          </div>
+          {footer && <div className="mt-auto w-full shrink-0">{footer}</div>}
+        </main>
       </div>
     </div>
   );

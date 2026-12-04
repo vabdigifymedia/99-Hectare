@@ -139,7 +139,7 @@ export const GlobalNavbar: React.FC<GlobalNavbarProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full bg-white border-b border-slate-200/90 shadow-xs transition-colors">
+      <header className="sticky top-0 z-40 shrink-0 w-full bg-white border-b border-slate-200/90 shadow-xs transition-colors">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-[72px] sm:h-[76px] flex items-center justify-between gap-4">
           
           {/* =========================================
