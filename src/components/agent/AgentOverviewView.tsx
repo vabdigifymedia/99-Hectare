@@ -452,11 +452,13 @@ export const AgentOverviewView: React.FC<AgentOverviewViewProps> = ({
           </div>
 
           <button
-            onClick={() => onNavigateRoute('/agent/subscription')}
-            className="relative z-10 mt-4 w-full py-2.5 px-4 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition"
+            type="button"
+            disabled
+            aria-disabled="true"
+            className="relative z-10 mt-4 w-full py-2.5 px-4 rounded-xl bg-slate-900/75 text-amber-300 text-xs font-bold flex items-center justify-center gap-2 border border-amber-400/30 cursor-not-allowed opacity-90"
           >
-            <span>View Plans</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <Crown className="w-3.5 h-3.5 text-amber-400" />
+            <span>Coming Soon</span>
           </button>
         </div>
       </div>

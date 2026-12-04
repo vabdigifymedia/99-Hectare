@@ -17,12 +17,13 @@ import {
   EyeOff
 } from 'lucide-react';
 import { AuthUser } from '../../types';
-import { authService, ApiError, tokenStorage } from '../../api';
+import { authService, agentsService, ApiError, tokenStorage } from '../../api';
 import { GoogleAuthButton } from '../common/GoogleAuthButton';
 import { resolvePortalRole, getDashboardPathForRole } from '../../utils/authRole';
+import { isAgentProfileComplete } from '../../utils/agentVerification';
 
 interface AgentLoginPageProps {
-  onLoginSuccess: (user: AuthUser) => void;
+  onLoginSuccess: (user: AuthUser, redirectPath?: string) => void;
   onNavigateRoute: (path: string) => void;
 }
 
@@ -43,6 +44,7 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
   const [fullName, setFullName] = useState('');
 
   const [error, setError] = useState('');
+  const [duplicateEmailError, setDuplicateEmailError] = useState<string | null>(null);
   const [serverHintOtp, setServerHintOtp] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [countdown, setCountdown] = useState(30);
@@ -113,6 +115,29 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
     }
   };
 
+  const resolvePostAgentAuthPath = async (fallbackRole: 'user' | 'agent' | 'admin') => {
+    if (fallbackRole !== 'agent') {
+      return getDashboardPathForRole(fallbackRole);
+    }
+    try {
+      const [meRes, agRes] = await Promise.allSettled([
+        authService.me(),
+        agentsService.getMe(),
+      ]);
+      const meData = meRes.status === 'fulfilled' ? meRes.value.data : null;
+      const agData = agRes.status === 'fulfilled' ? agRes.value.data : null;
+      if (!agData) return '/agent/profile';
+      if ((agData.verification_status || '').toUpperCase() === 'VERIFIED') {
+        return '/agent/dashboard';
+      }
+      return isAgentProfileComplete(agData, meData)
+        ? '/agent/verification'
+        : '/agent/profile';
+    } catch {
+      return '/agent/profile';
+    }
+  };
+
   const handleVerifyOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const entered = otp.join('');
@@ -122,6 +147,7 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
     }
 
     setError('');
+    setDuplicateEmailError(null);
     setIsLoading(true);
     try {
       const cleanPhone = phone.replace(/\D/g, '');
@@ -130,7 +156,9 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
       const portalRole = resolvePortalRole(res.data?.role || user?.role);
       if (portalRole === 'user') {
         tokenStorage.clear();
-        setError('This account is registered as a Customer account, not an Agent Partner. Please sign in via Customer Login.');
+        setDuplicateEmailError(
+          'This email address is already associated with an existing Customer account. Please use a different email address to register as an Agent.'
+        );
         return;
       }
       const agentUser: AuthUser = {
@@ -139,8 +167,8 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
         role: portalRole,
         phone: user?.phone || `+91 ${cleanPhone}`,
       };
-      onLoginSuccess(agentUser);
-      onNavigateRoute(getDashboardPathForRole(portalRole));
+      const nextPath = await resolvePostAgentAuthPath(portalRole);
+      onLoginSuccess(agentUser, nextPath);
     } catch (err: any) {
       setError(err instanceof ApiError ? err.message : 'Invalid OTP. Please check and try again.');
     } finally {
@@ -181,18 +209,20 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
       return;
     }
 
+    const normalizedEmail = email.trim().toLowerCase();
     setError('');
+    setDuplicateEmailError(null);
     setIsLoading(true);
     try {
       const res = emailMode === 'register'
         ? await authService.register({
-            full_name: fullName.trim() || email.split('@')[0],
-            email: email.trim().toLowerCase(),
+            full_name: fullName.trim() || normalizedEmail.split('@')[0],
+            email: normalizedEmail,
             password,
             role: 'agent'
           })
         : await authService.login({
-            email: email.trim().toLowerCase(),
+            email: normalizedEmail,
             password
           });
 
@@ -200,19 +230,47 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
       const portalRole = resolvePortalRole(res.data?.role || user?.role);
       if (portalRole === 'user') {
         tokenStorage.clear();
-        setError('This account is registered as a Customer account, not an Agent Partner. Please sign in via Customer Login.');
+        setDuplicateEmailError(
+          'This email address is already associated with an existing Customer account. Please use a different email address to register as an Agent.'
+        );
         return;
       }
+
+      if (emailMode === 'register' && portalRole === 'agent') {
+        try {
+          await agentsService.createProfile({
+            email: normalizedEmail,
+          });
+        } catch {
+          // Ignore if profile already exists on backend
+        }
+      }
+
       const agentUser: AuthUser = {
         name: user?.full_name || fullName || 'Agent Partner',
-        email: user?.email || email,
+        email: user?.email || normalizedEmail,
         role: portalRole,
         phone: user?.phone || undefined,
       };
-      onLoginSuccess(agentUser);
-      onNavigateRoute(getDashboardPathForRole(portalRole));
+      const nextPath =
+        emailMode === 'register' && portalRole === 'agent'
+          ? '/agent/profile'
+          : await resolvePostAgentAuthPath(portalRole);
+      onLoginSuccess(agentUser, nextPath);
     } catch (err: any) {
-      setError(err instanceof ApiError ? err.message : 'Authentication failed. Please verify credentials.');
+      const msg = err instanceof ApiError ? err.message : '';
+      const isConflict =
+        err instanceof ApiError &&
+        (err.status === 409 ||
+          /already|exist|duplicate|registered|customer|user/i.test(msg));
+      if (emailMode === 'register' && isConflict) {
+        tokenStorage.clear();
+        setDuplicateEmailError(
+          'This email address is already associated with an existing Customer account. Please use a different email address to register as an Agent.'
+        );
+      } else {
+        setError(msg || 'Authentication failed. Please verify credentials.');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -338,6 +396,36 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
               </button>
             </div>
 
+            {duplicateEmailError && (
+              <div className="mb-5 p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 space-y-2.5">
+                <div className="flex items-start gap-2">
+                  <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  <div>
+                    <h4 className="text-xs font-bold uppercase tracking-wide text-amber-900">
+                      Email Already Registered
+                    </h4>
+                    <p className="text-xs text-amber-900 mt-1 leading-relaxed">
+                      {duplicateEmailError}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDuplicateEmailError(null);
+                    setError('');
+                    setEmailMode('login');
+                    setAuthMethod('email');
+                    setPassword('');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  Return to Agent Login
+                </button>
+              </div>
+            )}
+
             {error && (
               <div className="mb-5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
                 {error}
@@ -422,6 +510,7 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
                     onClick={() => {
                       setEmailMode(emailMode === 'login' ? 'register' : 'login');
                       setError('');
+                      setDuplicateEmailError(null);
                     }}
                     className="text-xs text-blue-600 hover:underline font-semibold"
                   >
@@ -441,21 +530,24 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
 
                 <GoogleAuthButton
                   role="agent"
-                  onSuccess={(data) => {
+                  onSuccess={async (data) => {
                     const u = data.user;
-                    const authRole = (data.role || u?.role || 'agent').toLowerCase();
-                    if (authRole !== 'agent' && authRole !== 'admin') {
-                      setError('This Google account is registered as a regular buyer, not an agent. Please sign in via the User Login.');
+                    const portalRole = resolvePortalRole(data.role || u?.role || 'agent');
+                    if (portalRole === 'user') {
+                      tokenStorage.clear();
+                      setDuplicateEmailError(
+                        'This email address is already associated with an existing Customer account. Please use a different email address to register as an Agent.'
+                      );
                       return;
                     }
                     const agentUser: AuthUser = {
                       name: u?.full_name || 'Agent Partner',
                       email: u?.email || 'agent@99hectares.com',
-                      role: 'agent',
+                      role: portalRole,
                       phone: u?.phone || undefined,
                     };
-                    onLoginSuccess(agentUser);
-                    onNavigateRoute('/agent/dashboard');
+                    const nextPath = await resolvePostAgentAuthPath(portalRole);
+                    onLoginSuccess(agentUser, nextPath);
                   }}
                   onError={(errMsg) => setError(errMsg)}
                 />
@@ -513,21 +605,24 @@ export const AgentLoginPage: React.FC<AgentLoginPageProps> = ({
 
                 <GoogleAuthButton
                   role="agent"
-                  onSuccess={(data) => {
+                  onSuccess={async (data) => {
                     const u = data.user;
-                    const authRole = (data.role || u?.role || 'agent').toLowerCase();
-                    if (authRole !== 'agent' && authRole !== 'admin') {
-                      setError('This Google account is registered as a regular buyer, not an agent. Please sign in via the User Login.');
+                    const portalRole = resolvePortalRole(data.role || u?.role || 'agent');
+                    if (portalRole === 'user') {
+                      tokenStorage.clear();
+                      setDuplicateEmailError(
+                        'This email address is already associated with an existing Customer account. Please use a different email address to register as an Agent.'
+                      );
                       return;
                     }
                     const agentUser: AuthUser = {
                       name: u?.full_name || 'Agent Partner',
                       email: u?.email || 'agent@99hectares.com',
-                      role: 'agent',
+                      role: portalRole,
                       phone: u?.phone || undefined,
                     };
-                    onLoginSuccess(agentUser);
-                    onNavigateRoute('/agent/dashboard');
+                    const nextPath = await resolvePostAgentAuthPath(portalRole);
+                    onLoginSuccess(agentUser, nextPath);
                   }}
                   onError={(errMsg) => setError(errMsg)}
                 />
