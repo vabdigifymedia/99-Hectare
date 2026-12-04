@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { MapPin, Search, Navigation, Check, X, ChevronDown, RefreshCw } from 'lucide-react';
-import { POPULAR_LOCATIONS } from '../../data/marketplaceData';
 import { locationsService } from '../../api';
 import { useUserLocation } from '../../hooks/useUserLocation';
 
@@ -17,7 +16,7 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [allLocations, setAllLocations] = useState<string[]>(POPULAR_LOCATIONS);
+  const [allLocations, setAllLocations] = useState<string[]>([]);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const {
@@ -31,15 +30,14 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
 
   // Load cities from backend API for selector choices
   useEffect(() => {
-    locationsService
-      .listCities()
-      .then((res) => {
-        if (res && Array.isArray(res.data) && res.data.length > 0) {
-          const cityNames = res.data.map((c) => c.name);
-          setAllLocations(Array.from(new Set([...cityNames, ...POPULAR_LOCATIONS])));
-        }
-      })
-      .catch(() => {});
+    Promise.all([
+      locationsService.listCities().catch(() => null),
+      locationsService.listLocalities().catch(() => null),
+    ]).then(([citiesRes, locRes]) => {
+      const cityNames = (citiesRes?.data || []).map((c) => c.name);
+      const localityNames = (locRes?.data || []).map((l) => l.name);
+      setAllLocations(Array.from(new Set([...cityNames, ...localityNames])));
+    });
   }, []);
 
   // Close on outside click

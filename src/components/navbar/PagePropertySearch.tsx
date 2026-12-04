@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Search, ChevronDown, MapPin, SlidersHorizontal, RotateCcw, Navigation, Check, X } from 'lucide-react';
 import { MarketplaceRoute, MarketplaceFilterState } from '../../types/marketplace';
 import { useUserLocation } from '../../hooks/useUserLocation';
-import { POPULAR_LOCATIONS } from '../../data/marketplaceData';
+import { locationsService } from '../../api';
 
 interface PagePropertySearchProps {
   route: MarketplaceRoute;
@@ -22,7 +22,18 @@ export const PagePropertySearch: React.FC<PagePropertySearchProps> = ({
   const { userLocation, setManualLocation, detectBrowserLocation } = useUserLocation();
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState(filterState.query);
+  const [cityOptions, setCityOptions] = useState<string[]>([]);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    locationsService.listCities()
+      .then((res) => {
+        if (Array.isArray(res?.data)) {
+          setCityOptions(res.data.map((c) => c.name));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     setSearchInput(filterState.query);
@@ -273,7 +284,7 @@ export const PagePropertySearch: React.FC<PagePropertySearchProps> = ({
                   Popular Cities
                 </div>
                 <div className="max-h-40 overflow-y-auto space-y-0.5">
-                  {POPULAR_LOCATIONS.map((loc) => {
+                  {cityOptions.map((loc) => {
                     const isSel = (filterState.location || userLocation?.city || 'Gurgaon').toLowerCase() === loc.toLowerCase();
                     return (
                       <button

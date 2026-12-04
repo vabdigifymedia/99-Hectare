@@ -1,5 +1,4 @@
 import React from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { Heart, MapPin, Bed, Maximize2, Share2, ExternalLink, Trash2 } from 'lucide-react';
@@ -14,7 +13,6 @@ interface UserFavouritesViewProps {
 }
 
 export const UserFavouritesView: React.FC<UserFavouritesViewProps> = ({ onNavigateRoute }) => {
-  const { store } = usePlatformStore();
   const [apiFavorites, setApiFavorites] = React.useState<Property[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState('');
@@ -48,7 +46,6 @@ export const UserFavouritesView: React.FC<UserFavouritesViewProps> = ({ onNaviga
   const handleRemoveFavorite = async (propertyId: number) => {
     try {
       await favoritesService.delete(propertyId);
-      store.toggleFavorite(propertyId);
       setApiFavorites((prev) => prev.filter((p) => p.id !== propertyId));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to remove property from favourites.');

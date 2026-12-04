@@ -98,7 +98,7 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
           window.google.accounts.id.renderButton(buttonContainerRef.current, {
             theme: 'outline',
             size: 'large',
-            text,
+            text: text as 'signin_with' | 'signup_with' | 'continue_with' | 'signin',
             shape: 'rectangular',
             logo_alignment: 'left',
             width: typeof width === 'number' ? width : 340,

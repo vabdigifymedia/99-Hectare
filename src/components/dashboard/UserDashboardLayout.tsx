@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
 import { AuthUser } from '../../types';
 import {
   authService,
@@ -60,7 +59,6 @@ export const UserDashboardLayout: React.FC<UserDashboardLayoutProps> = ({
   onSwitchPortal,
   onLogout,
 }) => {
-  const { state } = usePlatformStore();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isPostWizardOpen, setIsPostWizardOpen] = useState(currentSection === 'new-property' || currentSection === 'post-property');
   const [meUser, setMeUser] = useState<UserResponse | null>(null);
@@ -91,10 +89,6 @@ export const UserDashboardLayout: React.FC<UserDashboardLayoutProps> = ({
       .catch(() => {});
   }, [currentSection]);
 
-  const unreadCount = state.notifications.filter(
-    (n) => n.user_id === (meUser?.id || state.currentUser?.id || 1) && !n.is_read
-  ).length;
-
   const userDisplayName = meUser?.full_name || currentUser?.name || 'User';
   const userDisplayEmail = meUser?.email || currentUser?.email || '';
 
@@ -102,11 +96,11 @@ export const UserDashboardLayout: React.FC<UserDashboardLayoutProps> = ({
     { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
     { id: 'profile', label: 'My Profile', icon: User, path: '/dashboard/profile' },
     { id: 'favourites', label: 'My Favourites', icon: Heart, path: '/dashboard/favourites', badge: counts.favs },
-    { id: 'saved-searches', label: 'Saved Searches', icon: Search, path: '/dashboard/saved-searches', badge: state.savedSearches.length },
+    { id: 'saved-searches', label: 'Saved Searches', icon: Search, path: '/dashboard/saved-searches' },
     { id: 'inquiries', label: 'My Inquiries', icon: MessageSquare, path: '/dashboard/inquiries', badge: counts.inquiries },
     { id: 'visits', label: 'My Visits', icon: CalendarDays, path: '/dashboard/visits', badge: counts.visits },
     { id: 'properties', label: 'My Properties', icon: Building2, path: '/dashboard/properties', badge: counts.properties },
-    { id: 'notifications', label: 'Notifications', icon: Bell, path: '/dashboard/notifications', badge: unreadCount },
+    { id: 'notifications', label: 'Notifications', icon: Bell, path: '/dashboard/notifications' },
     { id: 'reviews', label: 'Reviews', icon: Star, path: '/dashboard/reviews' },
     { id: 'reports', label: 'Reports', icon: AlertCircle, path: '/dashboard/reports' },
     { id: 'new-property', label: 'Post Property', icon: PlusCircle, path: '/dashboard/new-property' },
@@ -197,7 +191,7 @@ export const UserDashboardLayout: React.FC<UserDashboardLayoutProps> = ({
               <div className="relative w-10 h-10 rounded-full overflow-hidden bg-amber-500 text-white flex items-center justify-center font-bold text-xs shrink-0 ring-2 ring-white">
                 <img
                   src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80"
-                  alt="Rahul Sharma"
+                  alt={userDisplayName}
                   className="w-full h-full object-cover"
                 />
               </div>

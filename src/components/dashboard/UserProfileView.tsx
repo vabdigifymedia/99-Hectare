@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { 
   User, 
@@ -14,95 +13,66 @@ import {
   Calendar,
   AlertCircle
 } from 'lucide-react';
-import { usersService, tokenStorage, ApiError } from '../../api';
+import { usersService, tokenStorage, ApiError, UserResponse } from '../../api';
 
 interface UserProfileViewProps {
   onNavigateRoute?: (route: string) => void;
 }
 
 export const UserProfileView: React.FC<UserProfileViewProps> = () => {
-  const { state, store } = usePlatformStore();
-  const user = state.currentUser || {
-    id: 1,
-    full_name: 'Aarav Mehta',
-    email: 'aarav.mehta@example.com',
-    phone: '+91 98765 43210',
-    role: 'USER' as const,
-    is_verified: true,
-    is_active: true,
-    avatar_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
-    bio: 'Private investor and luxury real-estate enthusiast focusing on Golf Course Road and central Delhi residences.',
-    created_at: '2024-01-15T00:00:00Z',
-  };
-
-  const [fullName, setFullName] = useState(user.full_name);
-  const [phone, setPhone] = useState(user.phone || '');
-  const [bio, setBio] = useState(user.bio || '');
-  const [avatarUrl, setAvatarUrl] = useState(user.avatar_url || '');
-  const [city, setCity] = useState('Gurugram');
+  const [user, setUser] = useState<UserResponse | null>(null);
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [bio, setBio] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState('');
+  const [city, setCity] = useState('');
   const [isSaved, setIsSaved] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (tokenStorage.getAccess()) {
-      usersService
-        .getMe()
-        .then((res) => {
-          if (res?.data) {
-            setFullName(res.data.full_name || '');
-            setPhone(res.data.phone || '');
-            store.setCurrentUser({
-              id: res.data.id,
-              full_name: res.data.full_name,
-              email: res.data.email,
-              phone: res.data.phone || '',
-              role: res.data.role as any,
-              is_verified: res.data.is_verified,
-              is_active: res.data.is_active,
-              created_at: res.data.created_at,
-              updated_at: res.data.updated_at || res.data.created_at,
-            });
-          }
-        })
-        .catch((err) => {
-          console.error('Failed to load profile from backend:', err);
-        });
-    }
+    if (!tokenStorage.getAccess()) return;
+    setIsLoading(true);
+    usersService
+      .getMe()
+      .then((res) => {
+        if (res?.data) {
+          setUser(res.data);
+          setFullName(res.data.full_name || '');
+          setPhone(res.data.phone || '');
+        }
+      })
+      .catch((err) => {
+        setError(err instanceof ApiError ? err.message : 'Failed to load profile from backend.');
+      })
+      .finally(() => setIsLoading(false));
   }, []);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!tokenStorage.getAccess()) {
+      setError('Please sign in to update your profile.');
+      return;
+    }
     setIsLoading(true);
     setError('');
-    if (tokenStorage.getAccess()) {
-      try {
-        const res = await usersService.updateMe({
-          full_name: fullName,
-          phone: phone,
-        });
-        if (res?.data) {
-          store.updateCurrentUser({
-            full_name: res.data.full_name,
-            phone: res.data.phone,
-          });
-        }
-      } catch (err: any) {
-        setError(err instanceof ApiError ? err.message : 'Failed to update profile');
-        setIsLoading(false);
-        return;
-      }
-    } else {
-      store.updateCurrentUser({
+    try {
+      const res = await usersService.updateMe({
         full_name: fullName,
-        phone,
-        bio,
-        avatar_url: avatarUrl,
+        phone: phone,
       });
+      if (res?.data) {
+        setUser(res.data);
+        setFullName(res.data.full_name || '');
+        setPhone(res.data.phone || '');
+      }
+      setIsSaved(true);
+      setTimeout(() => setIsSaved(false), 3000);
+    } catch (err: any) {
+      setError(err instanceof ApiError ? err.message : 'Failed to update profile');
+    } finally {
+      setIsLoading(false);
     }
-    setIsLoading(false);
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 3000);
   };
 
   return (
@@ -141,15 +111,17 @@ export const UserProfileView: React.FC<UserProfileViewProps> = () => {
 
             <div className="mb-2">
               <div className="flex items-center gap-2">
-                <h3 className="text-lg font-bold text-slate-900">{fullName}</h3>
-                {user.is_verified && (
+                <h3 className="text-lg font-bold text-slate-900">{fullName || 'Account User'}</h3>
+                {user?.is_verified && (
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full border border-emerald-200">
                     <ShieldCheck className="w-3 h-3" />
-                    <span>Verified Investor</span>
+                    <span>Verified Account</span>
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-500 capitalize">{user.role} · Member since 2024</p>
+              <p className="text-xs text-slate-500 capitalize">
+                {user?.role || 'buyer'}{user?.created_at ? ` · Member since ${new Date(user.created_at).getFullYear()}` : ''}
+              </p>
             </div>
           </div>
         </div>
@@ -190,7 +162,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = () => {
                 <input
                   type="email"
                   disabled
-                  value={user.email}
+                  value={user?.email || ''}
                   className="w-full text-sm border border-slate-200 rounded-lg pl-9 pr-3 py-2 bg-slate-50 text-slate-500 cursor-not-allowed"
                 />
               </div>

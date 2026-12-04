@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { Search, MapPin, X, ArrowRight } from 'lucide-react';
-import { POPULAR_LOCATIONS } from '../../data/marketplaceData';
 import { locationsService } from '../../api';
 
 interface PropertySearchBarProps {
@@ -19,15 +18,17 @@ export const PropertySearchBar: React.FC<PropertySearchBarProps> = ({
   const [query, setQuery] = useState(initialQuery);
   const [selectedLocation, setSelectedLocation] = useState(initialLocation);
   const [showLocationDropdown, setShowLocationDropdown] = useState(false);
-  const [locations, setLocations] = useState<string[]>(POPULAR_LOCATIONS);
+  const [locations, setLocations] = useState<string[]>([]);
 
   useEffect(() => {
-    locationsService.listCities().then((res) => {
-      if (res && Array.isArray(res.data) && res.data.length > 0) {
-        const cityNames = res.data.map((c) => c.name);
-        setLocations(Array.from(new Set([...cityNames, ...POPULAR_LOCATIONS])));
-      }
-    }).catch(() => {});
+    Promise.all([
+      locationsService.listCities().catch(() => null),
+      locationsService.listLocalities().catch(() => null),
+    ]).then(([citiesRes, locRes]) => {
+      const cityNames = (citiesRes?.data || []).map((c) => c.name);
+      const localityNames = (locRes?.data || []).map((l) => l.name);
+      setLocations(Array.from(new Set([...cityNames, ...localityNames])));
+    });
   }, []);
 
   useEffect(() => {
@@ -153,7 +154,7 @@ export const PropertySearchBar: React.FC<PropertySearchBarProps> = ({
           <span className="text-slate-400 shrink-0 font-medium mr-1 text-[11px] uppercase tracking-wider">
             Quick Cities:
           </span>
-          {POPULAR_LOCATIONS.slice(0, 7).map((loc) => (
+          {locations.slice(0, 7).map((loc) => (
             <button
               key={loc}
               type="button"

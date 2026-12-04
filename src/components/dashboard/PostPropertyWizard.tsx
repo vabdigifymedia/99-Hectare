@@ -1093,11 +1093,30 @@ export const PostPropertyWizard: React.FC<PostPropertyWizardProps> = ({
               ))}
             </div>
 
-            <div className="p-8 border-2 border-dashed border-slate-300 rounded-2xl text-center bg-slate-50/50 hover:bg-slate-50 transition cursor-pointer">
+            <label className="block p-8 border-2 border-dashed border-slate-300 rounded-2xl text-center bg-slate-50/50 hover:bg-slate-50 transition cursor-pointer">
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  const files: File[] = Array.from(e.target.files || []);
+                  files.forEach((file: File) => {
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      if (typeof reader.result === 'string') {
+                        setImages((prev) => [...prev, reader.result as string]);
+                      }
+                    };
+                    reader.readAsDataURL(file);
+                  });
+                  e.target.value = '';
+                }}
+              />
               <Upload className="w-8 h-8 text-slate-400 mx-auto mb-2" />
               <p className="text-sm font-semibold text-slate-800">Click to upload photos or drag & drop</p>
               <p className="text-xs text-slate-400 mt-1">PNG, JPG, WEBP up to 15MB each. High resolution recommended.</p>
-            </div>
+            </label>
           </div>
         )}
 

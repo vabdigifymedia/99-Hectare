@@ -14,6 +14,7 @@ import {
   Check
 } from 'lucide-react';
 import { PropertyMode, FilterState } from '../types';
+import { locationsService } from '../api';
 
 interface HeroSectionProps {
   filterState: FilterState;
@@ -52,20 +53,22 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   const [currentSlide, setCurrentSlide] = useState(0);
   const [openDropdown, setOpenDropdown] = useState<'type' | 'budget' | 'bhk' | null>(null);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [citySuggestions, setCitySuggestions] = useState<string[]>([]);
 
-  const citySuggestions = [
-    'Gurgaon', 
-    'Noida', 
-    'Delhi', 
-    'Mumbai', 
-    'Bangalore', 
-    'Sector 57, Gurgaon', 
-    'DLF Phase 1, Gurgaon', 
-    'Sector 104, Noida', 
-    'Sector 82, Faridabad',
-    'Worli, Mumbai',
-    'Indiranagar, Bangalore'
-  ];
+  useEffect(() => {
+    Promise.all([
+      locationsService.listCities().catch(() => null),
+      locationsService.listLocalities().catch(() => null),
+    ]).then(([citiesRes, locRes]) => {
+      const cityNames = (citiesRes?.data || []).map((c) => c.name);
+      const cityMap = new Map((citiesRes?.data || []).map((c) => [c.id, c.name]));
+      const localityLabels = (locRes?.data || []).map((l) => {
+        const cName = cityMap.get(l.city_id);
+        return cName ? `${l.name}, ${cName}` : l.name;
+      });
+      setCitySuggestions(Array.from(new Set([...cityNames, ...localityLabels])));
+    });
+  }, []);
 
   // Auto rotate slides every 8 seconds
   useEffect(() => {

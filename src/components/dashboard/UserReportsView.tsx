@@ -1,22 +1,21 @@
 import React, { useState } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { AlertCircle, Plus, X, ShieldAlert } from 'lucide-react';
 import { Report } from '../../types/models';
-import { reportsService, propertiesService, tokenStorage, ApiError } from '../../api';
+import { authService, reportsService, propertiesService, tokenStorage, ApiError } from '../../api';
 
 interface UserReportsViewProps {
   onNavigateRoute?: (route: string) => void;
 }
 
 export const UserReportsView: React.FC<UserReportsViewProps> = () => {
-  const { state, store } = usePlatformStore();
   const [apiReports, setApiReports] = useState<Report[]>([]);
   const [propertyOptions, setPropertyOptions] = useState<{ id: number; title: string }[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [meName, setMeName] = useState('Me');
 
   const fetchMyReports = React.useCallback(() => {
     if (!tokenStorage.getAccess()) {
@@ -25,14 +24,18 @@ export const UserReportsView: React.FC<UserReportsViewProps> = () => {
     }
     setIsLoading(true);
     setError('');
-    reportsService
-      .listMine()
-      .then((res) => {
+    Promise.all([
+      authService.me().catch(() => null),
+      reportsService.listMine(),
+    ])
+      .then(([meRes, res]) => {
+        const displayName = meRes?.data?.full_name || 'Me';
+        setMeName(displayName);
         if (res && Array.isArray(res.data)) {
           const mapped: Report[] = res.data.map((r) => ({
             id: r.id,
             reporter_id: r.reporter_id,
-            reporter_name: state.currentUser?.full_name || 'Me',
+            reporter_name: displayName,
             property_id: r.property_id || undefined,
             reported_property_title: r.property_id ? `Property #${r.property_id}` : 'Reported Listing',
             agent_id: r.agent_id || undefined,
@@ -54,7 +57,7 @@ export const UserReportsView: React.FC<UserReportsViewProps> = () => {
         setError(err instanceof ApiError ? err.message : 'Unable to load reports.');
       })
       .finally(() => setIsLoading(false));
-  }, [state.currentUser?.full_name]);
+  }, []);
 
   React.useEffect(() => {
     fetchMyReports();
@@ -83,12 +86,6 @@ export const UserReportsView: React.FC<UserReportsViewProps> = () => {
     try {
       await reportsService.create({
         property_id: propertyId,
-        reason,
-        description,
-      });
-      store.addReport({
-        property_id: propertyId,
-        reported_property_title: propertyOptions.find((p) => p.id === propertyId)?.title || `Property #${propertyId}`,
         reason,
         description,
       });

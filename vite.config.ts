@@ -23,11 +23,11 @@ export default defineConfig(() => {
       // and the backend on :8000.
       proxy: {
         '/api': {
-          target: process.env.VITE_API_BASE_URL || 'http://200.141.14.212:8000',
+          target: process.env.VITE_API_BASE_URL || 'https://interest-experience-plants-airport.trycloudflare.com',
           changeOrigin: true,
         },
         '/admin': {
-          target: process.env.VITE_API_BASE_URL || 'http://200.141.14.212:8000',
+          target: process.env.VITE_API_BASE_URL || 'https://interest-experience-plants-airport.trycloudflare.com',
           changeOrigin: true,
         },
       },

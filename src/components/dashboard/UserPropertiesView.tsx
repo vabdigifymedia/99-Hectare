@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { ConfirmModal } from '../common/ConfirmModal';
@@ -30,7 +29,6 @@ export const UserPropertiesView: React.FC<UserPropertiesViewProps> = ({
   onNavigateRoute,
   onOpenNewPropertyWizard,
 }) => {
-  const { store } = usePlatformStore();
   const [userProperties, setUserProperties] = useState<Property[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
@@ -100,7 +98,6 @@ export const UserPropertiesView: React.FC<UserPropertiesViewProps> = ({
     if (propertyToArchive) {
       try {
         await propertiesService.remove(propertyToArchive.id);
-        store.updatePropertyStatus(propertyToArchive.id, 'ARCHIVED');
         await fetchMyProperties();
       } catch (err) {
         setError(err instanceof ApiError ? err.message : 'Failed to delete/archive listing.');
@@ -113,7 +110,6 @@ export const UserPropertiesView: React.FC<UserPropertiesViewProps> = ({
     if (statusChangeProperty) {
       try {
         await propertiesService.update(statusChangeProperty.property.id, { status: statusChangeProperty.status });
-        store.updatePropertyStatus(statusChangeProperty.property.id, statusChangeProperty.status);
         await fetchMyProperties();
       } catch (err) {
         setError(err instanceof ApiError ? err.message : 'Failed to update listing status.');

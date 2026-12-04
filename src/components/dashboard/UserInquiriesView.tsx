@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { MessageSquare, Calendar, User, Eye, X, Building2, Send } from 'lucide-react';

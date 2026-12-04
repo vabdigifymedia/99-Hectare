@@ -44,11 +44,11 @@ export const tokenStorage = {
 };
 
 // ---------------------------------------------------------------------------
-// Base URL (centralized from VITE_API_BASE_URL, dev/prod separated)
+// Base URL (centralized from VITE_API_BASE_URL, defaults to live HTTPS backend)
 // ---------------------------------------------------------------------------
 
-const DEV_DEFAULT_BACKEND_ORIGIN = 'http://localhost:8000';
-const PROD_DEFAULT_BACKEND_ORIGIN = 'https://interest-experience-plants-airport.trycloudflare.com';
+const DEFAULT_BACKEND_ORIGIN = 'https://interest-experience-plants-airport.trycloudflare.com';
+const REQUEST_TIMEOUT_MS = 25000;
 
 const envBaseUrl = String(
   import.meta.env.VITE_API_BASE_URL ||
@@ -60,13 +60,20 @@ const isLocalhostUrl = (value: string): boolean =>
   /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?(\/|$)/i.test(value);
 
 const resolvedBaseUrl = import.meta.env.PROD
-  ? (envBaseUrl && !isLocalhostUrl(envBaseUrl) ? envBaseUrl : PROD_DEFAULT_BACKEND_ORIGIN)
-  : (envBaseUrl || DEV_DEFAULT_BACKEND_ORIGIN);
+  ? (envBaseUrl && !isLocalhostUrl(envBaseUrl) ? envBaseUrl : DEFAULT_BACKEND_ORIGIN)
+  : (envBaseUrl || DEFAULT_BACKEND_ORIGIN);
 
 export const API_BASE_URL = resolvedBaseUrl.replace(/\/+$/, '');
 const BASE_URL = API_BASE_URL;
 
 function createNetworkApiError(requestUrl: string, err: unknown): ApiError {
+  const isTimeout = err instanceof DOMException && err.name === 'AbortError'
+    || (err instanceof Error && err.name === 'AbortError');
+
+  if (isTimeout) {
+    return new ApiError(408, 'Request timed out. The server took too long to respond. Please try again.');
+  }
+
   const reason = err instanceof Error && err.message ? err.message : String(err || 'Failed to fetch');
   const isHttpsPage = typeof window !== 'undefined' && window.location.protocol === 'https:';
   const isHttpTarget = /^http:\/\//i.test(requestUrl);
@@ -81,11 +88,26 @@ function createNetworkApiError(requestUrl: string, err: unknown): ApiError {
   if (isHttpsPage && isHttpTarget) {
     return new ApiError(
       0,
-      `Blocked insecure HTTP API request (${BASE_URL}) from HTTPS origin (${window.location.origin}). Configure an HTTPS backend URL in VITE_API_BASE_URL. (${reason})`
+      'Connection blocked: this site uses HTTPS while the configured API URL uses HTTP. Please configure an HTTPS backend URL.'
     );
   }
 
-  return new ApiError(0, `Network error reaching ${BASE_URL}: ${reason}`);
+  return new ApiError(
+    0,
+    'Network error: unable to connect to the server. Please check your internet connection and try again.'
+  );
+}
+
+async function fetchWithTimeout(input: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } catch (err) {
+    throw createNetworkApiError(input, err);
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -127,16 +149,11 @@ async function refreshAccessToken(): Promise<string> {
     }
 
     const refreshUrl = url('/api/v1/auth/refresh');
-    let res: Response;
-    try {
-      res = await fetch(refreshUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: rt }),
-      });
-    } catch (err) {
-      throw createNetworkApiError(refreshUrl, err);
-    }
+    const res = await fetchWithTimeout(refreshUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: rt }),
+    });
 
     if (!res.ok) {
       tokenStorage.clear();
@@ -180,48 +197,41 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
 
   const targetUrl = url(path, params as Record<string, unknown>);
-  let res: Response;
-  try {
-    res = await fetch(targetUrl, {
-      method,
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-  } catch (err) {
-    throw createNetworkApiError(targetUrl, err);
-  }
+  const res = await fetchWithTimeout(targetUrl, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
 
   // ----- 401: attempt token refresh once (only for non-public / non-auth-login calls) ----
   const isAuthCredentialEndpoint =
     path.includes('/auth/login') ||
     path.includes('/auth/register') ||
     path.includes('/auth/refresh') ||
-    path.includes('/auth/otp/');
+    path.includes('/auth/otp/') ||
+    path.includes('/auth/email/') ||
+    path.includes('/auth/phone/') ||
+    path.includes('/auth/google');
 
   if (res.status === 401 && !_isRetry && !options.public && !isAuthCredentialEndpoint) {
     try {
       const newToken = await refreshAccessToken();
       headers['Authorization'] = `Bearer ${newToken}`;
-      let retryRes: Response;
-      try {
-        retryRes = await fetch(targetUrl, {
-          method,
-          headers,
-          body: body !== undefined ? JSON.stringify(body) : undefined,
-        });
-      } catch (retryFetchErr) {
-        throw createNetworkApiError(targetUrl, retryFetchErr);
-      }
+      const retryRes = await fetchWithTimeout(targetUrl, {
+        method,
+        headers,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
       return parseResponse<T>(retryRes);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 0) {
+      if (err instanceof ApiError && (err.status === 0 || err.status === 408)) {
         throw err;
       }
       tokenStorage.clear();
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('99h:session-expired'));
       }
-      throw new ApiError(401, 'Session expired. Please log in again.');
+      throw new ApiError(401, 'Your session has expired. Please sign in again.');
     }
   }
 
@@ -235,7 +245,11 @@ async function parseResponse<T>(res: Response): Promise<T> {
     json = await res.json();
   } catch {
     if (!res.ok) {
-      throw new ApiError(res.status, res.statusText || 'Unknown error');
+      if (res.status >= 500) {
+        console.error('[API Server Error]', { status: res.status, statusText: res.statusText });
+        throw new ApiError(res.status, 'Something went wrong on the server. Please try again shortly.');
+      }
+      throw new ApiError(res.status, res.statusText || 'Unexpected response from server.');
     }
     return undefined as T;
   }
@@ -243,15 +257,40 @@ async function parseResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     // HTTP 422 Validation Error
     if (res.status === 422) {
-      const body = json as { detail?: ValidationErrorDetail[] };
-      const msg = body?.detail?.[0]?.msg ?? 'Validation error';
+      const body = json as { detail?: ValidationErrorDetail[]; message?: string };
+      const first = Array.isArray(body?.detail) ? body.detail[0] : undefined;
+      const field = first?.loc?.filter((part) => part !== 'body').slice(-1)[0];
+      const msg = first?.msg
+        ? (field ? `${String(field).replace(/_/g, ' ')}: ${first.msg}` : first.msg)
+        : (body?.message || 'Please check the submitted form details and try again.');
       throw new ApiError(422, msg, body?.detail);
     }
 
-    // Generic JSON error envelope { detail: string } or { message: string }
     const body = json as { detail?: string; message?: string };
-    const msg = body?.detail ?? body?.message ?? `HTTP ${res.status}`;
-    throw new ApiError(res.status, msg);
+    const rawMsg = typeof body?.detail === 'string'
+      ? body.detail
+      : typeof body?.message === 'string'
+        ? body.message
+        : '';
+
+    if (res.status >= 500) {
+      console.error('[API Server Error]', { status: res.status, detail: rawMsg || body });
+      throw new ApiError(res.status, 'Something went wrong on the server. Please try again shortly.');
+    }
+    if (res.status === 401) {
+      throw new ApiError(401, rawMsg || 'Authentication failed or session expired. Please sign in again.');
+    }
+    if (res.status === 403) {
+      throw new ApiError(403, rawMsg || 'You do not have permission to perform this action.');
+    }
+    if (res.status === 404) {
+      throw new ApiError(404, rawMsg || 'The requested item could not be found.');
+    }
+    if (res.status === 400) {
+      throw new ApiError(400, rawMsg || 'Invalid request. Please check your input and try again.');
+    }
+
+    throw new ApiError(res.status, rawMsg || `Request failed (HTTP ${res.status}).`);
   }
 
   return json as T;

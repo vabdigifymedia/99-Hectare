@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { usePlatformStore } from '../../hooks/usePlatformStore';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { ConfirmModal } from '../common/ConfirmModal';
@@ -23,7 +22,6 @@ interface UserVisitsViewProps {
 }
 
 export const UserVisitsView: React.FC<UserVisitsViewProps> = ({ onNavigateRoute }) => {
-  const { store } = usePlatformStore();
   const [apiVisits, setApiVisits] = useState<SiteVisit[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
@@ -90,7 +88,6 @@ export const UserVisitsView: React.FC<UserVisitsViewProps> = ({ onNavigateRoute 
           status: 'CANCELLED',
           cancellation_reason: reason,
         });
-        store.updateSiteVisitStatus(visitToCancel.id, 'CANCELLED', reason);
         await fetchVisits();
       } catch (err) {
         setError(err instanceof ApiError ? err.message : 'Failed to cancel visit.');
@@ -107,7 +104,6 @@ export const UserVisitsView: React.FC<UserVisitsViewProps> = ({ onNavigateRoute 
           status: 'RESCHEDULED',
           confirmed_date: `${newDate}T11:00:00`,
         });
-        store.rescheduleSiteVisit(reschedulingVisit.id, newDate, newSlot);
         await fetchVisits();
       } catch (err) {
         setError(err instanceof ApiError ? err.message : 'Failed to reschedule visit.');
