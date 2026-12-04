@@ -6,8 +6,10 @@ import {
   adminBuildersService,
   adminInquiriesService,
   adminReportsService,
+  adminSubadminsService,
   amenitiesService,
   authService,
+  AdminMeResponse,
   UserResponse,
 } from '../../api';
 import { AdminOverviewView } from './AdminOverviewView';
@@ -23,6 +25,7 @@ import { AdminLocationsView } from './AdminLocationsView';
 import { AdminAmenitiesView } from './AdminAmenitiesView';
 import { AdminActionLogsView } from './AdminActionLogsView';
 import { AdminSettingsView } from './AdminSettingsView';
+import { AdminSubadminsView } from './AdminSubadminsView';
 import { 
   LayoutDashboard, 
   Users, 
@@ -73,6 +76,7 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false);
   const [meUser, setMeUser] = useState<UserResponse | null>(null);
+  const [adminMe, setAdminMe] = useState<AdminMeResponse | null>(null);
   const [pendingPropertiesCount, setPendingPropertiesCount] = useState<number | null>(null);
   const [totalPropertiesCount, setTotalPropertiesCount] = useState<number | null>(null);
   const [pendingAgentsCount, setPendingAgentsCount] = useState<number | null>(null);
@@ -91,8 +95,9 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
   useEffect(() => {
     let active = true;
     const loadCounts = async () => {
-      const [meRes, propAllRes, agRes, bldRes, inqAllRes, repRes, amRes] = await Promise.allSettled([
+      const [meRes, adminMeRes, propAllRes, agRes, bldRes, inqAllRes, repRes, amRes] = await Promise.allSettled([
         authService.me(),
+        adminSubadminsService.me(),
         adminPropertiesService.listAll(),
         adminAgentsService.list({ verification_status: 'PENDING', page: 1, page_size: 1 }),
         adminBuildersService.listAll(),
@@ -102,6 +107,7 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
       ]);
       if (!active) return;
       if (meRes.status === 'fulfilled' && meRes.value.data) setMeUser(meRes.value.data);
+      if (adminMeRes.status === 'fulfilled' && adminMeRes.value.data) setAdminMe(adminMeRes.value.data);
       if (propAllRes.status === 'fulfilled') {
         const allProps = propAllRes.value;
         setTotalPropertiesCount(allProps.length);
@@ -129,12 +135,25 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
     return () => { active = false; };
   }, [currentSection]);
 
-  const adminName = meUser?.full_name || (currentUser as any)?.full_name || currentUser?.name || 'Super Admin';
-  const adminEmail = meUser?.email || currentUser?.email || '';
+  const adminName = adminMe?.full_name || meUser?.full_name || (currentUser as any)?.full_name || currentUser?.name || 'Administrator';
+  const adminEmail = adminMe?.email || meUser?.email || currentUser?.email || '';
+  const isSuperAdmin = Boolean(
+    adminMe?.is_super_admin || adminEmail.trim().toLowerCase() === 'admin@99hectares.com'
+  );
+  const adminRoleTitle = isSuperAdmin
+    ? 'Super Admin'
+    : adminMe?.department
+    ? `Sub Admin · ${adminMe.department}`
+    : adminMe?.admin_level === 'MODERATOR'
+    ? 'Moderator Admin'
+    : 'Sub Admin';
 
   const NAV_ITEMS = [
     { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, path: '/admin/dashboard' },
     { id: 'users', label: 'Users', icon: Users, path: '/admin/users' },
+    ...(isSuperAdmin
+      ? [{ id: 'subadmins', label: 'Subadmins', icon: Shield, path: '/admin/subadmins' }]
+      : []),
     { id: 'properties', label: 'Properties', icon: Building2, path: '/admin/properties', badge: totalPropertiesCount !== null ? String(totalPropertiesCount) : undefined },
     { id: 'property-approval', label: 'Property Approval', icon: CheckSquare, path: '/admin/property-approval', badge: pendingPropertiesCount !== null ? String(pendingPropertiesCount) : undefined },
     { id: 'agents', label: 'Agents', icon: Briefcase, path: '/admin/agents' },
@@ -217,7 +236,7 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
               />
               <div className="overflow-hidden">
                 <p className="text-xs font-bold text-white truncate">{adminName}</p>
-                <p className="text-[10px] text-slate-400 truncate">Super Admin</p>
+                <p className="text-[10px] text-slate-400 truncate">{adminRoleTitle}</p>
               </div>
             </div>
             <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
@@ -287,7 +306,7 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
                   />
                   <div className="hidden md:block">
                     <p className="text-xs font-bold text-slate-800 leading-tight">{adminName}</p>
-                    <p className="text-[10px] text-slate-500">Super Admin</p>
+                    <p className="text-[10px] text-slate-500">{adminRoleTitle}</p>
                   </div>
                   <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden md:block" />
                 </button>
@@ -429,6 +448,12 @@ export const AdminPortalLayout: React.FC<AdminPortalLayoutProps> = ({
             )}
             {currentSection === 'settings' && (
               <AdminSettingsView
+                onNavigateRoute={onNavigateRoute}
+              />
+            )}
+            {currentSection === 'subadmins' && (
+              <AdminSubadminsView
+                isSuperAdmin={isSuperAdmin}
                 onNavigateRoute={onNavigateRoute}
               />
             )}

@@ -5,10 +5,23 @@
 // property owner phone numbers to customers.
 // ============================================================================
 
+import { useEffect, useState } from 'react';
+import { adminSettingsService } from '../api/admin';
+
 const OFFICIAL_PHONE_STORAGE_KEY = '99h_official_inquiry_phone';
+const OFFICIAL_PHONE_UPDATED_EVENT = '99h:official-contact-updated';
+
+let hasSyncedFromBackend = false;
+let inflightSync: Promise<string> | null = null;
 
 function sanitizeDigits(raw: string): string {
   return raw.replace(/\D/g, '');
+}
+
+function notifyOfficialPhoneUpdated() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(OFFICIAL_PHONE_UPDATED_EVENT));
+  }
 }
 
 /**
@@ -45,7 +58,32 @@ export function setOfficialInquiryPhone(phone: string): string {
   } catch {
     // ignore storage errors
   }
+  hasSyncedFromBackend = true;
+  notifyOfficialPhoneUpdated();
   return cleaned;
+}
+
+export async function syncOfficialInquiryPhoneFromBackend(force = false): Promise<string> {
+  if (!force && hasSyncedFromBackend) {
+    return getOfficialInquiryPhone();
+  }
+  if (!force && inflightSync) {
+    return inflightSync;
+  }
+
+  inflightSync = adminSettingsService
+    .getPublic()
+    .then((res) => {
+      const serverPhone = (res?.data?.official_inquiry_phone || '').trim();
+      setOfficialInquiryPhone(serverPhone);
+      return serverPhone || getOfficialInquiryPhone();
+    })
+    .catch(() => getOfficialInquiryPhone())
+    .finally(() => {
+      inflightSync = null;
+    });
+
+  return inflightSync;
 }
 
 export function getOfficialInquiryWhatsappDigits(): string {
@@ -77,4 +115,34 @@ export function openOfficialWhatsApp(contextTitle: string, refId?: string | numb
   );
   window.open(`https://wa.me/${digits}?text=${msg}`, '_blank', 'noopener,noreferrer');
   return true;
+}
+
+/**
+ * Reactive hook that syncs the official helpline from the backend and keeps
+ * Call / WhatsApp buttons up to date across all browser sessions and tabs.
+ */
+export function useOfficialInquiryContact() {
+  const [phone, setPhone] = useState<string>(() => getOfficialInquiryPhone());
+
+  useEffect(() => {
+    const refresh = () => setPhone(getOfficialInquiryPhone());
+    window.addEventListener(OFFICIAL_PHONE_UPDATED_EVENT, refresh);
+    window.addEventListener('storage', refresh);
+
+    syncOfficialInquiryPhoneFromBackend().then(refresh);
+
+    return () => {
+      window.removeEventListener(OFFICIAL_PHONE_UPDATED_EVENT, refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
+
+  const isReady = sanitizeDigits(phone).length >= 7;
+
+  return {
+    phone,
+    isReady,
+    openCall: openOfficialCall,
+    openWhatsApp: openOfficialWhatsApp,
+  };
 }

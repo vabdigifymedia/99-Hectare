@@ -1,21 +1,25 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { 
-  ChevronRight, 
-  Home, 
-  Search, 
-  AlertCircle, 
-  ArrowLeft, 
-  PhoneCall, 
-  Calendar, 
-  Share2, 
-  Check, 
+import {
+  ChevronRight,
+  Home,
+  Search,
+  AlertCircle,
+  ArrowLeft,
+  PhoneCall,
+  Calendar,
+  Share2,
+  Check,
   Sparkles,
   Building2,
-  MapPin
+  MapPin,
+  Lock,
+  MessageCircle,
+  Phone,
 } from 'lucide-react';
 import { DetailedProperty, MarketplaceProperty } from '../../types/marketplace';
 import { propertiesService, ApiError } from '../../api';
 import { mapPropertyDetailToDetailed, mapPropertyResponseToMarketplace } from '../../utils/propertyAdapter';
+import { useOfficialInquiryContact } from '../../utils/officialContact';
 
 // Sub-components
 import { PropertyHeroGallery } from './PropertyHeroGallery';
@@ -71,6 +75,12 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
 
   const enquiryRef = useRef<HTMLDivElement>(null);
   const savedIdsSet = useMemo(() => new Set(savedPropertyIds), [savedPropertyIds]);
+  const {
+    phone: officialPhone,
+    isReady: officialContactReady,
+    openCall,
+    openWhatsApp,
+  } = useOfficialInquiryContact();
 
   // Load Property based on slug or id
   useEffect(() => {
@@ -275,6 +285,7 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
         : 'Buy';
 
   const isSaved = savedIdsSet.has(property.id);
+  const isApproved = property.isApproved ?? property.verified;
 
   return (
     <div className="bg-[#fbfbfd] min-h-screen pb-36 sm:pb-44 pb-[calc(10rem+env(safe-area-inset-bottom))]" data-purpose="property-detail-page">
@@ -343,6 +354,44 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
               onOpenEmiCalculator={onOpenEmiCalculator}
             />
 
+            {!isApproved && (
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-900 uppercase tracking-wider">
+                    <Lock className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Pending Admin Approval · Selected Details Visible</span>
+                  </div>
+                  <p className="text-xs text-amber-800 leading-relaxed">
+                    Full legal documents, floor plans, and direct showcase assets remain locked until Admin verification is completed. To update details or request faster approval, reach out via our Official Company Helpline
+                    {officialContactReady && officialPhone ? (
+                      <> (<strong className="font-mono">{officialPhone}</strong>)</>
+                    ) : null}.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={!officialContactReady}
+                    onClick={() => openCall()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-45 text-white text-xs font-semibold transition cursor-pointer"
+                  >
+                    <Phone className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>{officialContactReady && officialPhone ? officialPhone : 'Call Desk'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!officialContactReady}
+                    onClick={() => openWhatsApp(property.title, property.id)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white text-xs font-semibold transition cursor-pointer"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>WhatsApp Desk</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Section 5: Property Highlights Strip */}
             <PropertyHighlights property={property} />
 
@@ -355,23 +404,42 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
             {/* Section 8: Amenities & Facilities Grid */}
             <AmenityGrid property={property} />
 
-            {/* Section 9: Floor Plan Viewer */}
-            <FloorPlanViewer property={property} />
+            {isApproved ? (
+              <>
+                {/* Section 9: Floor Plan Viewer */}
+                <FloorPlanViewer property={property} />
 
-            {/* Section 10: Property Photo Showcase Categorized */}
-            <PropertyGallery property={property} />
+                {/* Section 10: Property Photo Showcase Categorized */}
+                <PropertyGallery property={property} />
 
-            {/* Section 11: 360° Virtual Tour */}
-            <Property360Viewer property={property} />
+                {/* Section 11: 360° Virtual Tour */}
+                <Property360Viewer property={property} />
 
-            {/* Section 12: Location & Neighborhood Landmarks */}
-            <LocationSection property={property} />
+                {/* Section 12: Location & Neighborhood Landmarks */}
+                <LocationSection property={property} />
 
-            {/* Section 13: Price & Locality Market Insights */}
-            <PriceInsight property={property} />
+                {/* Section 13: Price & Locality Market Insights */}
+                <PriceInsight property={property} />
 
-            {/* Section 14: Property Legal Documents & Compliance */}
-            <PropertyDocuments property={property} />
+                {/* Section 14: Property Legal Documents & Compliance */}
+                <PropertyDocuments property={property} />
+              </>
+            ) : (
+              <div className="bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-8 text-center space-y-3 shadow-xs">
+                <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <h3 className="text-base font-bold text-slate-900">
+                  Additional Property Sections Locked Until Admin Approval
+                </h3>
+                <p className="text-xs text-slate-500 max-w-lg mx-auto leading-relaxed">
+                  Floor plans, full media showcase, 360° tour, locality insights, and compliance documents will unlock once the platform Admin approves this listing.
+                  {officialContactReady && officialPhone
+                    ? ` Need to update listing information? Call or WhatsApp ${officialPhone}.`
+                    : ''}
+                </p>
+              </div>
+            )}
 
             {/* Section 18: Resident & Buyer Reviews */}
             <PropertyReviews property={property} />
@@ -383,7 +451,7 @@ export const PropertyDetailPage: React.FC<PropertyDetailPageProps> = ({
               <div className="relative z-10 max-w-2xl space-y-4">
                 <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500 text-slate-950">
                   <Sparkles className="w-3.5 h-3.5 fill-current" />
-                  Exclusive Verified Property
+                  {isApproved ? 'Exclusive Verified Property' : 'Pending Admin Approval'}
                 </span>
                 <h3 className="text-2xl sm:text-3xl font-serif font-bold text-white">
                   Interested in this property or looking for similar homes in {property.locality}?

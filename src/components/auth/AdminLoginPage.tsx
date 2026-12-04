@@ -1,14 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Shield, 
-  Lock, 
-  ArrowRight, 
-  ArrowLeft, 
-  Eye, 
-  EyeOff, 
-  KeyRound, 
+import {
+  Shield,
+  Lock,
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  KeyRound,
   Server,
-  AlertTriangle
+  AlertTriangle,
+  Mail,
+  CheckCircle2,
+  X,
 } from 'lucide-react';
 import { AuthUser } from '../../types';
 import { authService, ApiError, tokenStorage } from '../../api';
@@ -23,19 +25,40 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
   onAdminLoginSuccess,
   onNavigateRoute
 }) => {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState('');
+  const [loginSuccessNotice, setLoginSuccessNotice] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  // Forgot password with Email OTP verification state
   const [showForgotModal, setShowForgotModal] = useState(false);
+  const [forgotStep, setForgotStep] = useState<'email' | 'otp' | 'reset' | 'done'>('email');
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotOtp, setForgotOtp] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotError, setForgotError] = useState('');
+  const [forgotNotice, setForgotNotice] = useState('');
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
+
+  const openForgotPasswordModal = () => {
+    setForgotEmail(email.trim());
+    setForgotOtp('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setForgotError('');
+    setForgotNotice('');
+    setForgotStep('email');
+    setShowForgotModal(true);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,22 +66,12 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
       setError('Please provide both administrative credentials');
       return;
     }
-    if (mode === 'register' && !fullName.trim()) {
-      setError('Please provide administrator name');
-      return;
-    }
 
     setError('');
+    setLoginSuccessNotice('');
     setIsLoading(true);
     try {
-      const res = mode === 'register'
-        ? await authService.register({
-            full_name: fullName.trim(),
-            email: email.trim().toLowerCase(),
-            password,
-            role: 'admin'
-          })
-        : await authService.login({ email: email.trim().toLowerCase(), password });
+      const res = await authService.login({ email: email.trim().toLowerCase(), password });
 
       const user = res.data?.user;
       const portalRole = resolvePortalRole(res.data?.role || user?.role);
@@ -68,8 +81,8 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
         return;
       }
       const adminUser: AuthUser = {
-        name: user?.full_name || fullName || 'System Administrator',
-        email: user?.email || email,
+        name: user?.full_name || 'System Administrator',
+        email: user?.email || email.trim().toLowerCase(),
         role: 'admin',
         phone: user?.phone || undefined,
       };
@@ -83,9 +96,83 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
     }
   };
 
+  const handleRequestResetOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const cleanEmail = forgotEmail.trim().toLowerCase();
+    if (!cleanEmail) {
+      setForgotError('Please enter your administrator or subadmin email address.');
+      return;
+    }
+    setForgotError('');
+    setForgotNotice('');
+    setForgotLoading(true);
+    try {
+      await authService.requestPasswordReset({ email: cleanEmail });
+      setForgotStep('otp');
+      setForgotNotice(`Verification OTP sent to ${cleanEmail}. Check your inbox to continue.`);
+    } catch (err: any) {
+      setForgotError(err instanceof ApiError ? err.message : 'Failed to send password reset OTP.');
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleVerifyResetOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanEmail = forgotEmail.trim().toLowerCase();
+    const cleanOtp = forgotOtp.trim();
+    if (cleanOtp.length < 4) {
+      setForgotError('Please enter the 6-digit OTP sent to your email.');
+      return;
+    }
+    setForgotError('');
+    setForgotNotice('');
+    setForgotLoading(true);
+    try {
+      await authService.verifyPasswordResetOtp({ email: cleanEmail, otp: cleanOtp });
+      setForgotStep('reset');
+      setForgotNotice('Email verified successfully. Enter your new password below.');
+    } catch (err: any) {
+      setForgotError(err instanceof ApiError ? err.message : 'Invalid or expired OTP code.');
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleConfirmPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanEmail = forgotEmail.trim().toLowerCase();
+    if (newPassword.length < 6) {
+      setForgotError('New password must be at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setForgotError('Passwords do not match.');
+      return;
+    }
+    setForgotError('');
+    setForgotNotice('');
+    setForgotLoading(true);
+    try {
+      await authService.confirmPasswordReset({
+        email: cleanEmail,
+        otp: forgotOtp.trim(),
+        new_password: newPassword,
+      });
+      setForgotStep('done');
+      setEmail(cleanEmail);
+      setPassword('');
+      setLoginSuccessNotice(`Password updated for ${cleanEmail}. Sign in with your new password.`);
+    } catch (err: any) {
+      setForgotError(err instanceof ApiError ? err.message : 'Unable to reset password. Please retry.');
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
   return (
     <div className="min-h-[calc(100vh-80px)] bg-[#070f1e] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 text-white relative">
-      
+
       {/* Subtle geometric security background lines */}
       <div className="absolute inset-0 opacity-15 pointer-events-none overflow-hidden">
         <svg className="w-full h-full" xmlns="http://www.w3.org/2000/svg">
@@ -99,7 +186,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
       </div>
 
       <div className="max-w-md mx-auto w-full relative z-10">
-        
+
         {/* Top Back Navigation */}
         <div className="mb-6 flex items-center justify-between">
           <button
@@ -117,7 +204,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
 
         {/* Admin Card */}
         <div className="bg-[#0b172d] border border-slate-700/80 rounded-3xl p-8 sm:p-10 shadow-2xl backdrop-blur-xl">
-          
+
           <div className="flex items-center gap-3 mb-6">
             <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 flex items-center justify-center font-bold shadow-lg shadow-amber-400/20">
               <Shield className="w-6 h-6 stroke-[2.5]" />
@@ -127,41 +214,9 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
                 99 Hectares Admin
               </h1>
               <p className="text-xs text-slate-400">
-                Secure administration &amp; moderation portal
+                Super Admin &amp; Subadmin governance portal
               </p>
             </div>
-          </div>
-
-          {/* Mode Switcher */}
-          <div className="flex items-center gap-1 p-1 bg-slate-900/80 rounded-xl mb-6 border border-slate-800">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('login');
-                setError('');
-              }}
-              className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                mode === 'login'
-                  ? 'bg-amber-400 text-slate-950 shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('register');
-                setError('');
-              }}
-              className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                mode === 'register'
-                  ? 'bg-amber-400 text-slate-950 shadow-sm'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Register Admin
-            </button>
           </div>
 
           {error && (
@@ -171,28 +226,14 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-5">
-            {mode === 'register' && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                  Administrator Full Name
-                </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => {
-                      setFullName(e.target.value);
-                      setError('');
-                    }}
-                    placeholder="e.g. Master Administrator"
-                    className="w-full px-4 py-3 rounded-xl bg-slate-900/90 border border-slate-700 text-white placeholder-slate-500 text-sm focus:border-amber-400 focus:ring-1 focus:ring-amber-400 focus:outline-none transition"
-                  />
-                </div>
-              </div>
-            )}
+          {loginSuccessNotice && (
+            <div className="mb-5 p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-medium flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+              <span>{loginSuccessNotice}</span>
+            </div>
+          )}
 
+          <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
                 Administrator Email
@@ -217,15 +258,13 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
                 <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider">
                   Password
                 </label>
-                {mode === 'login' && (
-                  <button
-                    type="button"
-                    onClick={() => setShowForgotModal(true)}
-                    className="text-xs text-amber-400 hover:text-amber-300 transition cursor-pointer"
-                  >
-                    Forgot password?
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={openForgotPasswordModal}
+                  className="text-xs text-amber-400 hover:text-amber-300 transition cursor-pointer font-semibold"
+                >
+                  Forgot password?
+                </button>
               </div>
               <div className="relative">
                 <input
@@ -270,25 +309,31 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
               ) : (
                 <>
                   <Lock className="w-4 h-4" />
-                  <span>{mode === 'register' ? 'Register Administrator Account' : 'Login to Admin'}</span>
+                  <span>Login to Admin</span>
                 </>
               )}
             </button>
           </form>
 
-          {/* Preset Fill Credentials for quick demonstration */}
-          <div className="mt-6 pt-5 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
-            <span>Demo: click to autofill</span>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('admin@99hectares.com');
-                setPassword('admin123');
-              }}
-              className="text-amber-400 hover:underline font-mono"
-            >
-              admin@99hectares.com
-            </button>
+          <div className="mt-6 pt-5 border-t border-slate-800 space-y-2 text-[11px] text-slate-400">
+            <p className="leading-relaxed">
+              Subadmin accounts are provisioned exclusively by Super Admin (<span className="text-amber-300 font-mono">admin@99hectares.com</span>) inside the Admin Portal.
+            </p>
+            {import.meta.env.DEV && (
+              <div className="flex items-center justify-between pt-1">
+                <span>Dev quick fill:</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail('admin@99hectares.com');
+                    setPassword('admin123');
+                  }}
+                  className="text-amber-400 hover:underline font-mono cursor-pointer"
+                >
+                  admin@99hectares.com
+                </button>
+              </div>
+            )}
           </div>
 
         </div>
@@ -301,24 +346,202 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
 
       </div>
 
-      {/* Forgot Password Modal */}
+      {/* Forgot Password Modal — Email OTP Verification + Password Reset */}
       {showForgotModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#0b172d] border border-slate-700 rounded-2xl max-w-sm w-full p-6 text-white text-center">
-            <KeyRound className="w-10 h-10 text-amber-400 mx-auto mb-3" />
-            <h3 className="text-lg font-bold">Admin Credential Recovery</h3>
-            <p className="text-xs text-slate-400 mt-2">
-              For security compliance, administrative password resets require hardware key or root token dispatch.
-            </p>
-            <div className="mt-4 p-3 rounded-xl bg-slate-900 border border-slate-800 text-xs font-mono text-amber-300">
-              Contact devops@99hectares.com
-            </div>
+          <div className="bg-[#0b172d] border border-slate-700 rounded-3xl max-w-md w-full p-6 sm:p-7 text-white relative shadow-2xl">
             <button
+              type="button"
               onClick={() => setShowForgotModal(false)}
-              className="mt-5 w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold"
+              className="absolute top-4 right-4 text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer"
             >
-              Close
+              <X className="w-5 h-5" />
             </button>
+
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center text-amber-400">
+                <KeyRound className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold">Reset Admin / Subadmin Password</h3>
+                <p className="text-[11px] text-slate-400">
+                  Verify your email address via OTP before setting a new password
+                </p>
+              </div>
+            </div>
+
+            {/* Step Indicator */}
+            <div className="flex items-center gap-1.5 mb-5 text-[10px] font-bold uppercase tracking-wider">
+              <span className={`flex-1 py-1.5 text-center rounded-lg ${forgotStep === 'email' ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+                1. Email
+              </span>
+              <span className={`flex-1 py-1.5 text-center rounded-lg ${forgotStep === 'otp' ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+                2. Verify OTP
+              </span>
+              <span className={`flex-1 py-1.5 text-center rounded-lg ${forgotStep === 'reset' || forgotStep === 'done' ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+                3. New Password
+              </span>
+            </div>
+
+            {forgotError && (
+              <div className="mb-4 p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-medium flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
+                <span>{forgotError}</span>
+              </div>
+            )}
+
+            {forgotNotice && (
+              <div className="mb-4 p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-medium flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+                <span>{forgotNotice}</span>
+              </div>
+            )}
+
+            {forgotStep === 'email' && (
+              <form onSubmit={handleRequestResetOtp} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                    Registered Admin / Subadmin Email
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+                    <input
+                      type="email"
+                      required
+                      value={forgotEmail}
+                      onChange={(e) => setForgotEmail(e.target.value)}
+                      placeholder="admin@99hectares.com or subadmin email"
+                      className="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-900/90 border border-slate-700 text-white placeholder-slate-500 text-xs focus:border-amber-400 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={forgotLoading}
+                  className="w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-slate-950 font-bold text-xs transition cursor-pointer"
+                >
+                  {forgotLoading ? 'Sending Verification OTP...' : 'Send Verification OTP to Email'}
+                </button>
+              </form>
+            )}
+
+            {forgotStep === 'otp' && (
+              <form onSubmit={handleVerifyResetOtp} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                    6-Digit Email Verification OTP
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={forgotOtp}
+                    onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, ''))}
+                    placeholder="Enter 6-digit OTP from email"
+                    className="w-full px-4 py-3 rounded-xl bg-slate-900/90 border border-slate-700 text-white placeholder-slate-500 text-sm tracking-widest font-mono text-center focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={forgotLoading}
+                  className="w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-slate-950 font-bold text-xs transition cursor-pointer"
+                >
+                  {forgotLoading ? 'Verifying OTP...' : 'Verify Email OTP'}
+                </button>
+
+                <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotStep('email');
+                      setForgotError('');
+                      setForgotNotice('');
+                    }}
+                    className="hover:text-white cursor-pointer"
+                  >
+                    Change Email
+                  </button>
+                  <button
+                    type="button"
+                    disabled={forgotLoading}
+                    onClick={() => handleRequestResetOtp()}
+                    className="text-amber-400 hover:text-amber-300 font-semibold cursor-pointer"
+                  >
+                    Resend OTP
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {forgotStep === 'reset' && (
+              <form onSubmit={handleConfirmPasswordReset} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                    New Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showNewPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Minimum 6 characters"
+                      className="w-full px-4 py-3 rounded-xl bg-slate-900/90 border border-slate-700 text-white placeholder-slate-500 text-xs focus:border-amber-400 focus:outline-none pr-10"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword(!showNewPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                    >
+                      {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                    Confirm New Password
+                  </label>
+                  <input
+                    type={showNewPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter new password"
+                    className="w-full px-4 py-3 rounded-xl bg-slate-900/90 border border-slate-700 text-white placeholder-slate-500 text-xs focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={forgotLoading}
+                  className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 font-bold text-xs transition cursor-pointer"
+                >
+                  {forgotLoading ? 'Updating Password...' : 'Reset Password'}
+                </button>
+              </form>
+            )}
+
+            {forgotStep === 'done' && (
+              <div className="text-center space-y-4 py-2">
+                <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto" />
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Password for <span className="font-mono text-white">{forgotEmail}</span> has been reset. You can now sign in with your new password.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowForgotModal(false)}
+                  className="w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs transition cursor-pointer"
+                >
+                  Back to Admin Sign In
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

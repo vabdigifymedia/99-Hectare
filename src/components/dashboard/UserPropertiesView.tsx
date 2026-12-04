@@ -2,23 +2,27 @@ import React, { useState } from 'react';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { ConfirmModal } from '../common/ConfirmModal';
-import { 
-  Building2, 
-  Plus, 
-  Eye, 
-  Copy, 
-  Archive, 
-  CheckCircle, 
-  DollarSign, 
-  MapPin, 
-  Bed, 
+import { OfficialHelpdeskBanner } from '../common/OfficialHelpdeskBanner';
+import {
+  Building2,
+  Plus,
+  Eye,
+  Copy,
+  Archive,
+  CheckCircle,
+  DollarSign,
+  MapPin,
+  Bed,
   Maximize2,
   Filter,
-  Check
+  Check,
+  PhoneCall,
+  Lock,
 } from 'lucide-react';
 import { Property, PropertyStatus } from '../../types/models';
 import { authService, propertiesService, tokenStorage, ApiError } from '../../api';
 import { mapPropertyResponseToModel } from '../../utils/propertyAdapter';
+import { useOfficialInquiryContact } from '../../utils/officialContact';
 
 interface UserPropertiesViewProps {
   onNavigateRoute: (route: string) => void;
@@ -36,6 +40,7 @@ export const UserPropertiesView: React.FC<UserPropertiesViewProps> = ({
   const [activeTab, setActiveTab] = useState<string>('ALL');
   const [propertyToArchive, setPropertyToArchive] = useState<Property | null>(null);
   const [statusChangeProperty, setStatusChangeProperty] = useState<{ property: Property; status: PropertyStatus } | null>(null);
+  const { phone: officialPhone, isReady: officialContactReady, openCall } = useOfficialInquiryContact();
 
   const fetchMyProperties = React.useCallback(async () => {
     if (!tokenStorage.getAccess()) {
@@ -141,6 +146,8 @@ export const UserPropertiesView: React.FC<UserPropertiesViewProps> = ({
       </div>
 
       {/* Status Filter Tabs */}
+      <OfficialHelpdeskBanner contextTitle="Owner Property Update & Approval" />
+
       <div className="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto text-xs font-medium no-scrollbar">
         {[
           { id: 'ALL', label: 'All Listings', count: userProperties.length },
@@ -269,7 +276,20 @@ export const UserPropertiesView: React.FC<UserPropertiesViewProps> = ({
                   </div>
 
                   <div className="flex items-center gap-2">
-                    {property.status === 'ACTIVE' && (
+                    {!(property.is_verified && ['ACTIVE', 'PUBLISHED', 'APPROVED'].includes((property.status || '').toUpperCase())) && (
+                      <button
+                        type="button"
+                        disabled={!officialContactReady}
+                        onClick={() => openCall()}
+                        title={officialContactReady ? `Call ${officialPhone} to update or verify` : 'Official helpline not configured'}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 disabled:opacity-50 transition cursor-pointer"
+                      >
+                        <Lock className="w-3 h-3" />
+                        <span>{officialContactReady && officialPhone ? `Update via ${officialPhone}` : 'Pending Approval'}</span>
+                      </button>
+                    )}
+
+                    {property.status === 'ACTIVE' && property.is_verified && (
                       <button
                         onClick={() =>
                           setStatusChangeProperty({

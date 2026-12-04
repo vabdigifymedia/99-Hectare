@@ -16,9 +16,7 @@ import { MarketplaceProperty } from '../../types/marketplace';
 import { agentsService, AgentResponse } from '../../api';
 import { mapPropertyResponseToMarketplace } from '../../utils/propertyAdapter';
 import {
-  hasOfficialInquiryContact,
-  openOfficialCall,
-  openOfficialWhatsApp,
+  useOfficialInquiryContact,
 } from '../../utils/officialContact';
 
 interface AgentDetailPageProps {
@@ -94,7 +92,12 @@ export const AgentDetailPage: React.FC<AgentDetailPageProps> = ({
   const agentName = apiAgent?.user?.full_name || apiAgent?.agency_name || 'Verified Advisor';
   const agency = apiAgent?.agency_name || '99 HECTARES Partner Advisory';
   const reraId = apiAgent?.rera_registration_number || 'RERA Verified';
-  const officialContactReady = hasOfficialInquiryContact();
+  const {
+    phone: officialPhone,
+    isReady: officialContactReady,
+    openCall: openOfficialCall,
+    openWhatsApp: openOfficialWhatsApp,
+  } = useOfficialInquiryContact();
   const activeCount = apiAgent?.active_listings_count ?? agentProperties.length;
   const experience = apiAgent?.experience_years ?? 5;
   const rating = apiAgent?.rating ?? 4.8;
@@ -158,7 +161,7 @@ export const AgentDetailPage: React.FC<AgentDetailPageProps> = ({
                 className="flex-1 md:flex-none px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
               >
                 <PhoneCall className="w-3.5 h-3.5" />
-                <span>Call Inquiry Desk</span>
+                <span>{officialContactReady && officialPhone ? `Call ${officialPhone}` : 'Call Inquiry Desk'}</span>
               </button>
               <button
                 type="button"

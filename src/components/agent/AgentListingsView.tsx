@@ -2,26 +2,30 @@ import React, { useEffect, useState } from 'react';
 import { StatusBadge } from '../common/StatusBadge';
 import { EmptyState } from '../common/EmptyState';
 import { ConfirmModal } from '../common/ConfirmModal';
+import { OfficialHelpdeskBanner } from '../common/OfficialHelpdeskBanner';
 import { AgentBulkUploadModal } from './AgentBulkUploadModal';
-import { 
-  Building2, 
-  Plus, 
-  Upload, 
-  Search, 
-  Eye, 
-  Copy, 
-  Archive, 
-  Filter, 
-  DollarSign, 
-  MapPin, 
-  Bed, 
+import {
+  Building2,
+  Plus,
+  Upload,
+  Search,
+  Eye,
+  Copy,
+  Archive,
+  Filter,
+  DollarSign,
+  MapPin,
+  Bed,
   Maximize2,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Lock,
+  PhoneCall,
 } from 'lucide-react';
 import { Property, PropertyStatus } from '../../types/models';
 import { propertiesService, agentsService, ApiError } from '../../api';
 import { mapPropertyResponseToModel } from '../../utils/propertyAdapter';
+import { useOfficialInquiryContact } from '../../utils/officialContact';
 
 interface AgentListingsViewProps {
   onNavigateRoute: (route: string) => void;
@@ -42,6 +46,7 @@ export const AgentListingsView: React.FC<AgentListingsViewProps> = ({
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
   const [propertyToArchive, setPropertyToArchive] = useState<Property | null>(null);
   const [statusChangeProperty, setStatusChangeProperty] = useState<{ property: Property; status: PropertyStatus } | null>(null);
+  const { phone: officialPhone, isReady: officialContactReady, openCall } = useOfficialInquiryContact();
 
   const fetchListings = async () => {
     setLoading(true);
@@ -167,6 +172,9 @@ export const AgentListingsView: React.FC<AgentListingsViewProps> = ({
         </div>
       </div>
 
+      {/* Official Company Desk Banner for Unapproved Listing Updates */}
+      <OfficialHelpdeskBanner contextTitle="Agent Brokerage Listing Update & Approval" />
+
       {/* Filter and Search Bar */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto pb-1 no-scrollbar text-xs font-medium">
@@ -274,7 +282,20 @@ export const AgentListingsView: React.FC<AgentListingsViewProps> = ({
                       </td>
 
                       <td className="px-5 py-3.5 whitespace-nowrap">
-                        <StatusBadge status={prop.status} size="sm" />
+                        <div className="flex flex-col gap-1 items-start">
+                          <StatusBadge status={prop.status} size="sm" />
+                          {!(prop.is_verified && ['ACTIVE', 'PUBLISHED', 'APPROVED'].includes((prop.status || '').toUpperCase())) && (
+                            <button
+                              type="button"
+                              disabled={!officialContactReady}
+                              onClick={() => openCall()}
+                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full hover:bg-amber-100 disabled:opacity-50 cursor-pointer"
+                            >
+                              <Lock className="w-2.5 h-2.5" />
+                              <span>{officialContactReady && officialPhone ? `Update: ${officialPhone}` : 'Pending Admin Approval'}</span>
+                            </button>
+                          )}
+                        </div>
                       </td>
 
                       <td className="px-5 py-3.5 whitespace-nowrap text-right">
