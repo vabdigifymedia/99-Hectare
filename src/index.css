@@ -108,6 +108,24 @@
   animation: digitFloat 4s ease-in-out infinite;
 }
 
+@keyframes subtleRise {
+  0% { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 1; transform: translateY(0px); }
+}
+
+@keyframes goldPulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
+}
+
+.anim-arch-rise {
+  animation: subtleRise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-gold-pulse {
+  animation: goldPulse 4s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .anim-crane-swing,
   .anim-hook-bob,
@@ -117,7 +135,9 @@
   .anim-dust-1,
   .anim-dust-2,
   .anim-dust-3,
-  .anim-digit-float {
+  .anim-digit-float,
+  .anim-arch-rise,
+  .anim-gold-pulse {
     animation: none !important;
     transform: none !important;
   }
